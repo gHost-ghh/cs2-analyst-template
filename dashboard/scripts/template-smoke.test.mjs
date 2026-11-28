@@ -29,6 +29,9 @@ test('the portable preview serves the same mark to the browser tab and both navi
  const html=await home.text();
  assert.match(html,/<link rel="icon" type="image\/svg\+xml" href="\/assets\/cs2-metrics\.svg">/);
  assert.equal([...html.matchAll(/<img class="brand-mark" src="\/assets\/cs2-metrics\.svg"/g)].length,2);
+ const script=await fetch(`${origin}/assets/locale.js`);
+ assert.equal(script.status,200);
+ assert.deepEqual(Buffer.from(await script.arrayBuffer()),await fs.readFile(new URL('../ui/locale.js',import.meta.url)));
  const logo=await fetch(`${origin}/assets/cs2-metrics.svg`);
  assert.equal(logo.status,200);
  assert.equal(logo.headers.get('content-type'),'image/svg+xml');
