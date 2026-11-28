@@ -1,11 +1,56 @@
+import {t} from './locale.js';
+
 const requestPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const runPattern=/^[1-9][0-9]{0,15}$/;
-const messages={sync_not_configured:'Demo 同步服务尚未配置',github_access_denied:'同步权限不足，请检查 GitHub 授权',workflow_unavailable:'同步任务暂不可用',workflow_input_rejected:'同步任务需要更新',github_rate_limited:'GitHub 请求频繁，请稍后重试',github_unavailable:'GitHub 暂时不可用，请稍后重试',origin_rejected:'请从当前页面发起同步',sign_in_required:'请先登录后同步 Demo',sync_state_unavailable:'同步状态暂不可用',sync_service_unavailable:'同步服务暂不可用'};
+const messages={
+  sync_not_configured:t('Demo sync is not configured', 'Demo 同步服务尚未配置'),
+  github_access_denied:t('Demo sync could not access GitHub. Check the workflow credentials.', '同步权限不足，请检查 GitHub 授权'),
+  workflow_unavailable:t('The sync workflow is unavailable', '同步任务暂不可用'),
+  workflow_input_rejected:t('The sync workflow needs an update', '同步任务需要更新'),
+  github_rate_limited:t('GitHub is rate-limiting requests. Try again shortly.', 'GitHub 请求频繁，请稍后重试'),
+  github_unavailable:t('GitHub is temporarily unavailable. Try again shortly.', 'GitHub 暂时不可用，请稍后重试'),
+  origin_rejected:t('Start Demo sync from this page', '请从当前页面发起同步'),
+  sign_in_required:t('Sign in to sync demos', '请先登录后同步 Demo'),
+  sync_state_unavailable:t('Sync status is temporarily unavailable', '同步状态暂不可用'),
+  sync_service_unavailable:t('Demo sync is temporarily unavailable', '同步服务暂不可用'),
+};
 const storageKey='cs2-demo-sync-pending-v1',receiptKey='cs2-demo-sync-receipt-v1',detailKey='cs2-demo-sync-detail-v1';
-const statusLabels={dispatching:'已提交',queued:'等待同步',in_progress:'正在同步',publishing:'正在更新分析数据',publication_failed:'网站数据更新失败',completed:'工作流已结束',failed:'工作流失败',unknown:'结果待确认'};
-const buttonLabels={dispatching:'正在提交',queued:'正在排队',in_progress:'正在同步',publishing:'正在更新分析数据',publication_failed:'重试数据更新',completed:'再次同步 Demo',unknown:'同步结果待确认',cooldown:'同步 Demo'};
+const syncLabel=t('Sync demos', '同步 Demo');
+const syncProgressLabel=t('Syncing demos', '正在同步');
+const publishLabel=t('Updating site data', '正在更新分析数据');
+const retryPublishLabel=t('Retry site update', '重试数据更新');
+const publishFailedLabel=t('Site data update failed', '网站数据更新失败');
+const unknownLabel=t('Result unconfirmed', '结果待确认');
+const statusLabels={
+  dispatching:t('Submitted', '已提交'),
+  queued:t('Queued', '等待同步'),
+  in_progress:syncProgressLabel,
+  publishing:publishLabel,
+  publication_failed:publishFailedLabel,
+  completed:t('Workflow ended', '工作流已结束'),
+  failed:t('Workflow failed', '工作流失败'),
+  unknown:unknownLabel,
+};
+const buttonLabels={
+  dispatching:t('Submitting', '正在提交'),
+  queued:t('Queued', '正在排队'),
+  in_progress:syncProgressLabel,
+  publishing:publishLabel,
+  publication_failed:retryPublishLabel,
+  completed:t('Sync demos again', '再次同步 Demo'),
+  unknown:t('Sync result unconfirmed', '同步结果待确认'),
+  cooldown:syncLabel,
+};
 const activeStatuses=new Set(['dispatching','queued','in_progress','publishing']);
-const stepLabels={prepare:'准备运行环境',discover:'发现 Steam 对局',process:'下载与解析 Demo',summary:'整理同步报告',checkpoint:'保存分析数据',publish:'更新站点快照',finish:'检查运行结果'};
+const stepLabels={
+  prepare:t('Prepare runtime', '准备运行环境'),
+  discover:t('Discover Steam matches', '发现 Steam 对局'),
+  process:t('Download and parse demos', '下载与解析 Demo'),
+  summary:t('Summarize sync results', '整理同步报告'),
+  checkpoint:t('Save analysis data', '保存分析数据'),
+  publish:t('Update site snapshot', '更新站点快照'),
+  finish:t('Check run result', '检查运行结果'),
+};
 const stepStates=new Set(['queued','in_progress','completed','skipped','failed']);
 const demoOutcomes=new Set(['idle','ok','partial','failed','blocked_auth','waiting_for_replays','deferred_steam_playing_elsewhere']);
 const countFields=['attempted_this_run','completed_this_run','deferred_this_run','selected_this_run','settled_this_run'];
@@ -114,38 +159,58 @@ export function syncResult(view,snapshot=null){
   const finished=sameActivityRun(scoped?.live,run)&&scoped.live.phase==='finished'&&demoOutcomes.has(scoped.live.run_outcome)?scoped.live:null;
   const demo=previous||checkpoint||finished;
   const completed=safeCount(demo?.completed_this_run,20)?demo.completed_this_run:null;
-  const known=completed===null?'':`已解析 ${completed} 场`;
+  const known=completed===null?'':t(`Parsed ${completed} ${completed===1?'demo':'demos'}`, `已解析 ${completed} 场`);
   const outcome=demo?.run_outcome;
   const response=(title,detail,tone)=>{
     const buttonState={success:'completed',failed:'failed',waiting:'waiting',idle:'unknown'}[tone];
-    return {title:previous?`上次同步 · ${title}`:title,detail,tone,buttonState};
+    return {title:previous?t(`Last sync · ${title}`, `上次同步 · ${title}`):title,detail,tone,buttonState};
   };
-  if(run?.conclusion==='cancelled')return response('同步已取消',known||'本轮在结束前被取消。','waiting');
+  if(run?.conclusion==='cancelled')return response(t('Sync cancelled', '同步已取消'),known||t('The run was cancelled before it finished.', '本轮在结束前被取消。'),'waiting');
   if(status==='publication_failed'||publication?.status==='error'){
-    return response('网站数据更新失败',known?`${known}，网站仍显示之前的数据。`:'网站仍显示之前的数据，可重试数据更新。','failed');
+    return response(publishFailedLabel,known
+      ?t(`${known}. The site still shows the previous data.`, `${known}，网站仍显示之前的数据。`)
+      :t('The site still shows the previous data. You can retry the update.', '网站仍显示之前的数据，可重试数据更新。'),'failed');
   }
-  if(outcome==='blocked_auth')return response('Steam 登录受阻',known?`${known}，其余任务需要恢复 Steam 登录。`:'恢复 Steam 登录后才能继续获取录像。','failed');
+  if(outcome==='blocked_auth')return response(t('Steam sign-in required', 'Steam 登录受阻'),known
+    ?t(`${known}. The remaining downloads require a Steam sign-in.`, `${known}，其余任务需要恢复 Steam 登录。`)
+    :t('Sign in to Steam again to resume replay downloads.', '恢复 Steam 登录后才能继续获取录像。'),'failed');
   if(status==='failed'){
-    if(completed>0)return response(`${known} · 工作流失败`,'可在同步详情查看剩余任务和失败阶段。','failed');
+    if(completed>0)return response(t(`${known} · Workflow failed`, `${known} · 工作流失败`),
+      t('Sync details list the remaining jobs and the stage that failed.', '可在同步详情查看剩余任务和失败阶段。'),'failed');
     const downloads=checkpoint?.job_results?.filter(job=>/^(download_|http_|truncated_download)/.test(job.error_code||'')).length;
-    if(completed===0&&downloads)return response('录像下载未完成',`${downloads} 场在下载阶段受阻，详情列出原因和最早重试时间。`,'failed');
-    return response('工作流失败',known?'本轮已解析 0 场，未完成任务保留在队列。':'本轮没有可确认的解析结果，详情提供运行记录。','failed');
+    if(completed===0&&downloads)return response(t('Replay downloads did not finish', '录像下载未完成'),
+      t(`Downloads were blocked for ${downloads} ${downloads===1?'match':'matches'}. Sync details list the reasons and earliest retry times.`,
+        `${downloads} 场在下载阶段受阻，详情列出原因和最早重试时间。`),'failed');
+    return response(statusLabels.failed,known
+      ?t('Parsed 0 demos. Unfinished jobs are still queued.', '本轮已解析 0 场，未完成任务保留在队列。')
+      :t('No parsed demos were confirmed in this run. See sync details for the workflow record.', '本轮没有可确认的解析结果，详情提供运行记录。'),'failed');
   }
   if(outcome==='waiting_for_replays'){
     const pending=demo?.job_results?.filter(job=>job.error_code==='replay_origin_pending').length;
-    if(pending)return response('等待源站录像',`${pending} 场比赛已找到，录像源站尚未提供文件。队列会在符合条件后自动重试。`,'waiting');
-    return response('等待录像',known?`${known}；其余录像等待下一次可用的同步。`:'录像留在队列，下次符合重试条件时会再检查。','waiting');
+    if(pending)return response(t('Waiting for official replay files', '等待源站录像'),
+      t(`Found ${pending} ${pending===1?'match':'matches'} whose replay files are still unavailable at the source. Downloads retry automatically when eligible.`,
+        `${pending} 场比赛已找到，录像源站尚未提供文件。队列会在符合条件后自动重试。`),'waiting');
+    return response(t('Waiting for replays', '等待录像'),known
+      ?t(`${known}. The remaining replays are queued for the next eligible run.`, `${known}；其余录像等待下一次可用的同步。`)
+      :t('The replays remain queued and will be checked again once eligible.', '录像留在队列，下次符合重试条件时会再检查。'),'waiting');
   }
-  if(outcome==='deferred_steam_playing_elsewhere')return response('Steam 占用 · 同步暂缓','Steam 正在进行游戏，需要 Steam 的任务留在队列。','waiting');
-  if(outcome==='failed')return response('Demo 同步失败',known?`${known}；可查看本轮阶段及处理队列。`:'可查看本轮阶段及处理队列。','failed');
-  if(outcome==='idle'||(outcome==='ok'&&completed===0))return response('本轮无新增 Demo','本轮没有新增已解析的对局。','idle');
+  if(outcome==='deferred_steam_playing_elsewhere')return response(t('Sync deferred while Steam is in use', 'Steam 占用 · 同步暂缓'),
+    t('A game is active on Steam. Jobs that require Steam are still queued.', 'Steam 正在进行游戏，需要 Steam 的任务留在队列。'),'waiting');
+  if(outcome==='failed')return response(t('Demo sync failed', 'Demo 同步失败'),known
+    ?t(`${known}. See the workflow stages and job queue.`, `${known}；可查看本轮阶段及处理队列。`)
+    :t('See the workflow stages and job queue.', '可查看本轮阶段及处理队列。'),'failed');
+  const noNewDemos=t('No new demos', '本轮无新增 Demo');
+  if(outcome==='idle'||(outcome==='ok'&&completed===0))return response(noNewDemos,t('No new matches were parsed in this run.', '本轮没有新增已解析的对局。'),'idle');
   if(outcome==='partial'){
-    return completed>0?response(`${known} · 同步部分成功`,'其余任务留在处理队列。','waiting'):
-      response('本轮无新增 Demo','仍有任务待处理或重试。','waiting');
+    return completed>0?response(t(`${known} · Partial sync`, `${known} · 同步部分成功`),
+      t('The remaining jobs are still queued.', '其余任务留在处理队列。'),'waiting'):
+      response(noNewDemos,t('Some jobs are still queued or waiting to retry.', '仍有任务待处理或重试。'),'waiting');
   }
-  if(outcome==='ok'&&completed>0)return response(`已解析 ${completed} 场 Demo`,'结果可在网站数据更新后查看。','success');
+  if(outcome==='ok'&&completed>0)return response(t(known, `已解析 ${completed} 场 Demo`),
+    t('Results appear after the site data updates.', '结果可在网站数据更新后查看。'),'success');
   if(previous)return null;
-  return response('工作流已结束 · 录像结果未确认','暂未收到本轮最终录像结果。','idle');
+  return response(t('Workflow ended · Replay result unconfirmed', '工作流已结束 · 录像结果未确认'),
+    t('The final replay result has not arrived for this run.', '暂未收到本轮最终录像结果。'),'idle');
 }
 function sameRun(view,previous){
   return !!view&&view.id===previous?.id&&view.run_attempt===previous.run_attempt;
@@ -190,13 +255,15 @@ export function mountSync({button,resultButton,showReceipt,showProgress,reload,n
         button.dataset.syncState=summary?.buttonState||status;
         button.setAttribute?.('aria-busy',String(active));
         const target=button.querySelector?.('[data-sync-label]')||button;
-        target.textContent=status==='completed'&&summary?.tone!=='success'?'同步 Demo':buttonLabels[status]||'同步 Demo';
-      }else button.textContent=label||'↻ 同步 Demo';
+        target.textContent=status==='completed'&&summary?.tone!=='success'?syncLabel:buttonLabels[status]||syncLabel;
+      }else button.textContent=label||`↻ ${syncLabel}`;
     }
     if(resultButton){
       resultButton.hidden=detailed?!view||view.status==='idle':!receipt?.replay_safe;
       resultButton.disabled=detailed?false:checking||!!(busy&&pending?.request_id!==receipt?.request_id);
-      resultButton.textContent=detailed?(activeStatuses.has(view?.status)?'查看同步进度':'查看同步结果'):checking?'正在核对同步结果':'查看本次同步结果';
+      resultButton.textContent=detailed
+        ?activeStatuses.has(view?.status)?t('View sync progress', '查看同步进度'):t('View sync result', '查看同步结果')
+        :checking?t('Checking the sync result', '正在核对同步结果'):t('View this sync result', '查看本次同步结果');
     }
   };
   const remember=()=>{try{
@@ -204,7 +271,7 @@ export function mountSync({button,resultButton,showReceipt,showProgress,reload,n
     if(receipt)storage?.setItem(receiptKey,JSON.stringify(receipt));
     if(detailed&&manualView?.run&&manualView.run.id===receipt?.run_id)storage?.setItem(detailKey,JSON.stringify(manualView));
   }catch{}};
-  function displayReceipt(open=false){showReceipt?.(receipt?{...receipt,status_label:statusLabels[receipt.status]||'结果待确认',url:receipt.run_id?runUrl(receipt.run_id):null}:null,{open});}
+  function displayReceipt(open=false){showReceipt?.(receipt?{...receipt,status_label:statusLabels[receipt.status]||unknownLabel,url:receipt.run_id?runUrl(receipt.run_id):null}:null,{open});}
   function stopTimer(){if(timer!==null)timers.clearTimeout(timer);timer=null;}
   function clear(){stopTimer();pending=null;busy=false;remember();paint();scheduleObserver(observeIdleMs);}
   async function request(url,options){const controller=new AbortController(),timeout=globalThis.setTimeout(()=>controller.abort(),30000);try{const response=await fetcher(url,{...options,signal:controller.signal});return {response,result:await response.json()};}finally{globalThis.clearTimeout(timeout);}}
@@ -258,8 +325,8 @@ export function mountSync({button,resultButton,showReceipt,showProgress,reload,n
   async function getStatus(){
     if(disposed||!pending)return;
     const base=pending;
-    try {const query=base.run_id?{run_id:base.run_id}:{request_id:base.request_id},{response,result}=await readStatus(query);if(!response.ok)throw Object.assign(new Error(messages[result.error]||'读取同步状态失败'),{status:response.status,code:result.error});if(pending!==base)return;await update(result,base);}
-    catch(error){if(disposed||pending!==base)return;if(error.status===401||error.status===403||error.status===404){setManual({status:'error',error:error.code});clear();displayProgress();notice?.(error.message,'error');return;}if(detailed&&manualView){manualView={...manualView,status:'unknown',read_error:'github_unavailable',progress_stale:!!manualView.progress};paint();displayProgress();}notice?.('同步任务仍在确认中，当前数据已保留');schedule(30000);}
+    try {const query=base.run_id?{run_id:base.run_id}:{request_id:base.request_id},{response,result}=await readStatus(query);if(!response.ok)throw Object.assign(new Error(messages[result.error]||t('Could not read sync status', '读取同步状态失败')),{status:response.status,code:result.error});if(pending!==base)return;await update(result,base);}
+    catch(error){if(disposed||pending!==base)return;if(error.status===401||error.status===403||error.status===404){setManual({status:'error',error:error.code});clear();displayProgress();notice?.(error.message,'error');return;}if(detailed&&manualView){manualView={...manualView,status:'unknown',read_error:'github_unavailable',progress_stale:!!manualView.progress};paint();displayProgress();}notice?.(t('Sync status is still being checked. Current data is available.', '同步任务仍在确认中，当前数据已保留'));schedule(30000);}
   }
   function schedule(delay=10000){stopTimer();if(!disposed)timer=timers.setTimeout(()=>{timer=null;void getStatus();},delay);}
   async function update(result,base=pending,isReview=false){
@@ -271,30 +338,40 @@ export function mountSync({button,resultButton,showReceipt,showProgress,reload,n
     setManual(result);remember();displayReceipt(isReview);displayProgress();
     if(result.status==='completed'){
       clear();
-      notice?.(syncResult(manualView)?.title||'工作流已结束，正在读取网站数据');
+      notice?.(syncResult(manualView)?.title||t('Workflow ended. Loading site data.', '工作流已结束，正在读取网站数据'));
       if(previousStatus!=='completed'||!isReview)await reload?.();return;
     }
-    if(result.status==='publication_failed'){busy=false;paint('↻ 重试数据更新');notice?.('网站数据更新失败，可点击重试','error');return;}
-    if(result.status==='failed'){const reason=result.run?.conclusion==='cancelled'?'Demo 同步已取消':'Demo 同步未完成，可展开本次同步详情';clear();notice?.(reason,'error');return;}
-    if(result.status==='unknown'){clear();notice?.('暂未确认任务结果，请展开本次同步详情','error');return;}
-    busy=true;paint(result.status==='publishing'?'↻ 更新分析数据':result.status==='in_progress'?'↻ 正在同步':'↻ 等待同步');
-    if(!detailed||previousStatus!==result.status)notice?.(result.status==='publishing'?'正在更新网站分析数据':result.status==='in_progress'?'正在下载与分析 Demo，当前数据可继续查看':result.joined_existing?'已有同步任务，正在查看进度':'Demo 同步任务已提交');
+    if(result.status==='publication_failed'){busy=false;paint(`↻ ${retryPublishLabel}`);notice?.(t('Site data update failed. You can retry the update.', '网站数据更新失败，可点击重试'),'error');return;}
+    if(result.status==='failed'){const reason=result.run?.conclusion==='cancelled'?t('Demo sync cancelled', 'Demo 同步已取消'):t('Demo sync did not finish. Open sync details to see the result.', 'Demo 同步未完成，可展开本次同步详情');clear();notice?.(reason,'error');return;}
+    if(result.status==='unknown'){clear();notice?.(t('The result is unconfirmed. Open sync details for more information.', '暂未确认任务结果，请展开本次同步详情'),'error');return;}
+    busy=true;paint(`↻ ${result.status==='publishing'?t('Update site data', '更新分析数据'):result.status==='in_progress'?syncProgressLabel:statusLabels.queued}`);
+    if(!detailed||previousStatus!==result.status)notice?.(result.status==='publishing'
+      ?t('Updating site analysis data', '正在更新网站分析数据')
+      :result.status==='in_progress'
+        ?t('Downloading and analyzing demos. You can still browse the current data.', '正在下载与分析 Demo，当前数据可继续查看')
+        :result.joined_existing?t('A sync is already running. Showing its progress.', '已有同步任务，正在查看进度'):t('Demo sync submitted', 'Demo 同步任务已提交'));
     schedule(Math.max(5000,Math.min(30000,(result.retry_after||10)*1000)));
   }
   async function refresh(){
     if(disposed||busy||checking)return;
-    if(pending?.phase==='publication_failed'){busy=true;if(detailed&&manualView)manualView={...manualView,status:'publishing'};paint('↻ 更新分析数据');displayProgress();await getStatus();return;}
+    if(pending?.phase==='publication_failed'){busy=true;if(detailed&&manualView)manualView={...manualView,status:'publishing'};paint(`↻ ${t('Update site data', '更新分析数据')}`);displayProgress();await getStatus();return;}
     stopObserver();observedView=null;busy=true;setManual({status:'dispatching'});
     const requestId=globalThis.crypto.randomUUID();pending={request_id:requestId,started_at:Date.now(),replay_safe:false,status:'dispatching'};remember();
-    paint('↻ 提交同步');displayProgress();notice?.('正在启动 Demo 同步');
+    paint(`↻ ${t('Submit sync', '提交同步')}`);displayProgress();notice?.(t('Starting Demo sync', '正在启动 Demo 同步'));
     try {
       const {response,result}=await request('/api/sync',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({request_id:requestId})});
-      if(!response.ok){setManual(result.error==='sync_cooldown'?{...result,status:'cooldown'}:result);clear();displayProgress();notice?.(result.error==='sync_cooldown'?`请 ${Math.max(1,result.retry_after||120)} 秒后再次同步`:messages[result.error]||'Demo 同步暂时不可用','error');return;}
+      if(!response.ok){
+        setManual(result.error==='sync_cooldown'?{...result,status:'cooldown'}:result);clear();displayProgress();
+        const seconds=Math.max(1,result.retry_after||120);
+        notice?.(result.error==='sync_cooldown'
+          ?t(`Try syncing again in ${seconds} ${seconds===1?'second':'seconds'}`, `请 ${seconds} 秒后再次同步`)
+          :messages[result.error]||messages.sync_service_unavailable,'error');return;
+      }
       await update(result);
     }catch{
       if(disposed)return;
       if(detailed){manualView={...manualView,status:'unknown',read_error:'github_unavailable'};paint();displayProgress();}
-      notice?.('提交结果待确认，正在查询同步状态');schedule(10000);
+      notice?.(t('Submission is unconfirmed. Checking sync status.', '提交结果待确认，正在查询同步状态'));schedule(10000);
     }
   }
   async function review(){
@@ -302,16 +379,18 @@ export function mountSync({button,resultButton,showReceipt,showProgress,reload,n
     // Joining an existing run does not create a receipt for a new request ID.
     // Only a server-confirmed receipt may be replayed by this explicit action.
     if(disposed||checking||!receipt?.replay_safe||busy&&pending?.request_id!==receipt.request_id)return;
-    const base=receipt;checking=true;stopTimer();paint(busy?'↻ 正在同步':null);
+    const base=receipt;checking=true;stopTimer();paint(busy?`↻ ${syncProgressLabel}`:null);
     // Invalidate an earlier GET so that it cannot overwrite this result.
     pending=pending?{...pending}:null;
-    notice?.('正在核对本次同步结果');
+    notice?.(t('Checking this sync result', '正在核对本次同步结果'));
     try {
       const {response,result}=await request('/api/sync',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({request_id:base.request_id})});
-      if(!response.ok)throw new Error(messages[result.error]||'暂时无法核对同步结果');
+      if(!response.ok)throw new Error(messages[result.error]||t('Could not check the sync result', '暂时无法核对同步结果'));
       await update(result,base,true);
-    }catch(error){if(!disposed){displayReceipt(true);notice?.(Object.values(messages).includes(error.message)?`${error.message}，本次回执已保留`:'暂时无法核对同步结果，本次回执已保留','error');if(busy&&pending)schedule(30000);}}
-    finally {checking=false;if(!disposed)paint(pending?.phase==='publication_failed'?'↻ 重试数据更新':busy?'↻ 正在同步':null);}
+    }catch(error){if(!disposed){displayReceipt(true);notice?.(Object.values(messages).includes(error.message)
+      ?t(`${error.message} The saved receipt is still available.`, `${error.message}，本次回执已保留`)
+      :t('Could not check the sync result. The saved receipt is still available.', '暂时无法核对同步结果，本次回执已保留'),'error');if(busy&&pending)schedule(30000);}}
+    finally {checking=false;if(!disposed)paint(pending?.phase==='publication_failed'?`↻ ${retryPublishLabel}`:busy?`↻ ${syncProgressLabel}`:null);}
   }
   button?.addEventListener('click',refresh);resultButton?.addEventListener('click',review);
   try {const text=storage?.getItem(receiptKey);if(text&&text.length<=1024)receipt=safeRecord(JSON.parse(text),24*60*60*1000);}catch{}
@@ -322,6 +401,6 @@ export function mountSync({button,resultButton,showReceipt,showProgress,reload,n
     try {const text=storage?.getItem(detailKey);if(text&&text.length<=16384){const value=JSON.parse(text);if(base.run_id&&value?.run?.id===base.run_id)saved=value;}}catch{}
     setManual({...saved,status:base.status,run:saved?.run||(base.run_id?{id:base.run_id,conclusion:base.conclusion}:null)});
   }
-  displayReceipt();displayProgress();paint(pending?.phase==='publication_failed'?'↻ 重试数据更新':busy?'↻ 查询同步':null);
-  return {refresh,review,watch,get busy(){return busy||checking;},repaint(){paint(pending?.phase==='publication_failed'?'↻ 重试数据更新':busy?'↻ 正在同步':null);},dispose(){disposed=true;stopTimer();stopObserver();button?.removeEventListener('click',refresh);resultButton?.removeEventListener('click',review);}};
+  displayReceipt();displayProgress();paint(pending?.phase==='publication_failed'?`↻ ${retryPublishLabel}`:busy?`↻ ${t('Checking sync', '查询同步')}`:null);
+  return {refresh,review,watch,get busy(){return busy||checking;},repaint(){paint(pending?.phase==='publication_failed'?`↻ ${retryPublishLabel}`:busy?`↻ ${syncProgressLabel}`:null);},dispose(){disposed=true;stopTimer();stopObserver();button?.removeEventListener('click',refresh);resultButton?.removeEventListener('click',review);}};
 }

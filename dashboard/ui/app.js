@@ -1,3 +1,4 @@
+import {locale,mountLocale,t} from './locale.js';
 import {mountPlayers} from './players.js';
 import {mountCoach,createCoachSession,mountCoachSurface} from './coach.js';
 import {mountSync,syncResult} from './sync.js';
@@ -7,17 +8,17 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const number = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
-const format = (value, digits = 0) => number(value) === null ? '—' : value.toLocaleString('zh-CN', {minimumFractionDigits: digits, maximumFractionDigits: digits});
+const format = (value, digits = 0) => number(value) === null ? '—' : value.toLocaleString(locale, {minimumFractionDigits: digits, maximumFractionDigits: digits});
 const percent = (value, digits = 1) => number(value) === null ? '—' : `${format(value, digits)}%`;
 const ratio = (a, b, scale = 1) => number(a) !== null && number(b) !== null && b > 0 ? a / b * scale : null;
 const sum = (rows, key) => rows.reduce((total, row) => total + (number(row[key]) ?? 0), 0);
 const median = rows => { const values = rows.filter(value => number(value) !== null).sort((a,b) => a-b); const mid = Math.floor(values.length / 2); return values.length ? values.length % 2 ? values[mid] : (values[mid-1]+values[mid])/2 : null; };
-const mapName = value => ({de_ancient:'Ancient',de_dust2:'Dust II',de_mirage:'Mirage',de_inferno:'Inferno',de_nuke:'Nuke',de_anubis:'Anubis',de_vertigo:'Vertigo',de_train:'Train',de_overpass:'Overpass'}[value] || String(value || '未知地图').replace(/^de_/,'').replace(/^./,c=>c.toUpperCase()));
+const mapName = value => ({de_ancient:'Ancient',de_dust2:'Dust II',de_mirage:'Mirage',de_inferno:'Inferno',de_nuke:'Nuke',de_anubis:'Anubis',de_vertigo:'Vertigo',de_train:'Train',de_overpass:'Overpass'}[value] || String(value || (state.view==='overview'?t('Unknown map','未知地图'):'未知地图')).replace(/^de_/,'').replace(/^./,c=>c.toUpperCase()));
 const mapInitial = map => map === 'de_dust2' ? 'D2' : mapName(map).slice(0,2).toUpperCase();
 const mapClass = map => map === 'de_dust2' ? 'dust' : '';
-const dateFormatter = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
-const fullDateFormatter = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
-function date(value, full = false) { if(!value) return '日期未提供'; const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? '日期未提供' : (full ? fullDateFormatter : dateFormatter).format(parsed); }
+const dateFormatter = new Intl.DateTimeFormat(locale,{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+const fullDateFormatter = new Intl.DateTimeFormat(locale,{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+function date(value, full = false) { const unavailable=t('Date unavailable','日期未提供'); if(!value) return unavailable; const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? unavailable : (full ? fullDateFormatter : dateFormatter).format(parsed); }
 function dayKey(value) { if(!value) return null; const parsed = new Date(value); if(Number.isNaN(parsed.getTime())) return null; const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(parsed); const get = key=>parts.find(p=>p.type===key)?.value; return `${get('year')}-${get('month')}-${get('day')}`; }
 const seconds = value => number(value) === null ? '—' : `${format(value,1)}s`;
 const stamp = value => number(value) === null ? '—' : `${Math.floor(value/60)}:${String(Math.floor(value%60)).padStart(2,'0')}`;
@@ -28,7 +29,15 @@ const firstNumber = (...values) => values.find(value => number(value) !== null) 
 const weaponNames = {ak47:'AK-47',m4a1:'M4A4',m4a1_silencer:'M4A1-S',awp:'AWP',ssg08:'SSG 08',deagle:'Desert Eagle',glock:'Glock-18',usp_silencer:'USP-S',hkp2000:'P2000',p250:'P250',tec9:'Tec-9',fiveseven:'Five-SeveN',galilar:'Galil AR',famas:'FAMAS',sg556:'SG 553',aug:'AUG',mp7:'MP7',mp9:'MP9',mac10:'MAC-10',ump45:'UMP-45',p90:'P90',negev:'Negev',hegrenade:'高爆手雷',inferno:'燃烧伤害',molotov:'燃烧瓶',incgrenade:'燃烧弹',smokegrenade:'烟雾弹',flashbang:'闪光弹',knife:'匕首'};
 const weaponName = value => weaponNames[value] || value || '未知武器';
 const utilityWeapons = new Set(['hegrenade','inferno','molotov','incgrenade','smokegrenade','flashbang']);
-const titles = {coach:['教练分析','教练分析','基于比赛数据的技术诊断与训练目标','COACH INTELLIGENCE'],overview:['表现总览','表现总览','对局表现与回合贡献','PERFORMANCE OVERVIEW'],matches:['对局档案','对局档案','回合、交战与装备记录','MATCH EXPLORER'],players:['玩家档案','玩家档案','全员当局数据、共同对局与队友对比','PLAYER INTELLIGENCE'],mechanics:['瞄准实验室','瞄准实验室','目标关联、开枪时机与连续射击','AIM & MECHANICS'],replay:['战术回放','战术回放','全员雷达与交战时间线','TACTICAL REPLAY'],sources:['数据中心','数据中心','同步状态与统计方法','DATA CENTER']};
+const titles = {
+  overview:[t('Performance overview','表现总览'),t('Match performance and round contributions','对局表现与回合贡献'),'PERFORMANCE OVERVIEW'],
+  mechanics:[t('Aim lab','瞄准实验室'),t('Target alignment, shot timing and bursts','目标关联、开枪时机与连续射击'),'AIM & MECHANICS'],
+  replay:[t('Tactical replay','战术回放'),t('Team radar and engagement timeline','全员雷达与交战时间线'),'TACTICAL REPLAY'],
+  matches:[t('Match archive','对局档案'),t('Rounds, engagements and equipment','回合、交战与装备记录'),'MATCH EXPLORER'],
+  players:[t('Player analysis','玩家档案'),t('Player stats, shared matches and teammate comparisons','全员当局数据、共同对局与队友对比'),'PLAYER INTELLIGENCE'],
+  coach:[t('Coach','教练分析'),t('Match evidence and training goals','基于比赛数据的技术诊断与训练目标'),'COACH INTELLIGENCE'],
+  sources:[t('Data center','数据中心'),t('Sync status and metric definitions','同步状态与统计方法'),'DATA CENTER'],
+};
 const radarMaps={"ar_baggage":{"x":-1316.0,"y":1288.0,"scale":2.539062,"splitZ":-5.0},"ar_shoots":{"x":-1368.0,"y":1952.0,"scale":2.6875},"ar_shoots_night":{"x":-1368.0,"y":1952.0,"scale":2.6875},"cs_italy":{"x":-2647.0,"y":2592.0,"scale":4.6},"cs_office":{"x":-1838.0,"y":1858.0,"scale":4.1},"de_ancient":{"x":-2953.0,"y":2164.0,"scale":5.0},"de_ancient_night":{"x":-2953.0,"y":2164.0,"scale":5.0},"de_anubis":{"x":-2796.0,"y":3328.0,"scale":5.22},"de_cache":{"x":-2000.0,"y":3250.0,"scale":5.5},"de_dust2":{"x":-2476.0,"y":3239.0,"scale":4.4},"de_inferno":{"x":-2087.0,"y":3870.0,"scale":4.9},"de_mirage":{"x":-3230.0,"y":1713.0,"scale":5.0},"de_nuke":{"x":-3453.0,"y":2887.0,"scale":7.0,"splitZ":-495.0},"de_overpass":{"x":-4831.0,"y":1781.0,"scale":5.2},"de_train":{"x":-2308.0,"y":2078.0,"scale":4.082077,"splitZ":-50.0},"de_vertigo":{"x":-3168.0,"y":1762.0,"scale":4.0,"splitZ":11700.0}};
 const state = {data:null, view:'overview', map:'all', side:'all', since:'', selectedId:null, roundNumber:null, positionIndex:0, spatialMode:'replay', playbackSpeed:1, selectedKillId:null, crosshairIndex:0, playing:false, timer:null, refreshing:false,labTab:'playback',labScope:'all',labWeapon:'all',targetIndex:0,stopIndex:0,sprayIndex:0,trendMetric:'adr',aimIndex:0,aimPoint:0,aimSpeed:.5,aimPlaying:false,aimTimer:null,aimOutcome:'all',aimReference:'auto',aimView:'angles',radarTick:null,radarPlayer:null,selectedShotId:null,selectedEffectId:null,effectLayers:{directions:true,shots:true,health:true,names:true,flights:true,smoke:true,fire:true,flash:true,he:true,bomb:true}};
 const replayCache=new Map(),replayErrors=new WeakMap(),replayBounds=new WeakMap();
@@ -60,21 +69,21 @@ function sameStatisticsDetail(a,b){return ['schema_version','match_id','content_
 async function fetchMatchStatistics(match,signal){
   const ref=match.statistics_ref,detail=match.detail_ref,revision=rawDashboardSnapshot?._cs2_storage?.source_revision;
   if(!ref)return match;if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
-  if(ref.schema_version!=='1.0'||ref.match_id!==match.match_id||!/^[a-f0-9]{24}$/.test(ref.match_id||'')||!/^[a-f0-9]{64}$/.test(ref.content_sha256||'')||!Number.isSafeInteger(ref.decoded_bytes)||ref.decoded_bytes<2||ref.decoded_bytes>MAX_MATCH_BYTES||ref.path!==`reports/dashboard.statistics/${ref.match_id}.json`||!/^[a-f0-9]{40,64}$/.test(ref.source_revision||'')||ref.source_revision!==detail?.source_revision||revision&&ref.source_revision!==revision)throw Error('比赛统计索引无效，请刷新数据');
+  if(ref.schema_version!=='1.0'||ref.match_id!==match.match_id||!/^[a-f0-9]{24}$/.test(ref.match_id||'')||!/^[a-f0-9]{64}$/.test(ref.content_sha256||'')||!Number.isSafeInteger(ref.decoded_bytes)||ref.decoded_bytes<2||ref.decoded_bytes>MAX_MATCH_BYTES||ref.path!==`reports/dashboard.statistics/${ref.match_id}.json`||!/^[a-f0-9]{40,64}$/.test(ref.source_revision||'')||ref.source_revision!==detail?.source_revision||revision&&ref.source_revision!==revision)throw Error(t('The statistics index is invalid. Refresh the page to retry.','比赛统计索引无效，请刷新数据'));
   const response=await fetch(`/api/statistics?${new URLSearchParams({match_id:ref.match_id,sha256:ref.content_sha256})}`,{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal});
-  if(!response.ok)throw Error(response.status===401||response.status===403?'请先登录以读取比赛统计':response.status===409?'比赛版本已更新，请刷新数据':`读取比赛统计失败（${response.status}）`);
-  const reader=response.body?.getReader();if(!reader)throw Error('无法读取比赛统计');const chunks=[];let length=0;
-  try{while(true){if(signal?.aborted)throw new DOMException('Cancelled','AbortError');const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>ref.decoded_bytes||length>MAX_MATCH_BYTES)throw Error('比赛统计超过读取上限');chunks.push(value);}}catch(error){await reader.cancel().catch(()=>{});throw error;}finally{reader.releaseLock();}
-  if(signal?.aborted)throw new DOMException('Cancelled','AbortError');if(length!==ref.decoded_bytes)throw Error('比赛统计长度不完整');const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
-  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),value=>value.toString(16).padStart(2,'0')).join('');if(hash!==ref.content_sha256)throw Error('比赛统计校验失败，请重试');if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
+  if(!response.ok)throw Error(response.status===401||response.status===403?t('Sign in to view match statistics.','请先登录以读取比赛统计'):response.status===409?t('Match data has changed. Refresh the page to continue.','比赛版本已更新，请刷新数据'):t(`Could not load match statistics (HTTP ${response.status}).`,`读取比赛统计失败（${response.status}）`));
+  const reader=response.body?.getReader();if(!reader)throw Error(t('Could not read match statistics.','无法读取比赛统计'));const chunks=[];let length=0;
+  try{while(true){if(signal?.aborted)throw new DOMException('Cancelled','AbortError');const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>ref.decoded_bytes||length>MAX_MATCH_BYTES)throw Error(t('The statistics data exceeds the read limit.','比赛统计超过读取上限'));chunks.push(value);}}catch(error){await reader.cancel().catch(()=>{});throw error;}finally{reader.releaseLock();}
+  if(signal?.aborted)throw new DOMException('Cancelled','AbortError');if(length!==ref.decoded_bytes)throw Error(t('The statistics data is incomplete.','比赛统计长度不完整'));const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),value=>value.toString(16).padStart(2,'0')).join('');if(hash!==ref.content_sha256)throw Error(t('Statistics verification failed. Try again.','比赛统计校验失败，请重试'));if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
   const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),owner=rawDashboardSnapshot?.profile?.steamid64;
-  if(value?.match_id!==ref.match_id||!Array.isArray(value.rounds)||value.rounds.length>100||!sameStatisticsDetail(value.detail_ref,detail)||value.player?.steamid&&value.player.steamid!==owner||value.statistics_ref!=null||value._cs2_storage!=null)throw Error('比赛统计格式无效');
+  if(value?.match_id!==ref.match_id||!Array.isArray(value.rounds)||value.rounds.length>100||!sameStatisticsDetail(value.detail_ref,detail)||value.player?.steamid&&value.player.steamid!==owner||value.statistics_ref!=null||value._cs2_storage!=null)throw Error(t('The statistics format is invalid.','比赛统计格式无效'));
   return value;
 }
 async function fetchStatisticsWithTimeout(match,signal){
   const controller=new AbortController(),abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)controller.abort();let timedOut=false;
   const timeout=setTimeout(()=>{timedOut=true;controller.abort();},30000);
-  try{return await fetchMatchStatistics(match,controller.signal);}catch(error){if(timedOut)throw Error('读取比赛统计超时');throw error;}finally{clearTimeout(timeout);signal.removeEventListener('abort',abort);}
+  try{return await fetchMatchStatistics(match,controller.signal);}catch(error){if(timedOut)throw Error(t('Loading match statistics timed out.','读取比赛统计超时'));throw error;}finally{clearTimeout(timeout);signal.removeEventListener('abort',abort);}
 }
 function requestStatistics(matches=statisticsScopeMatches()){
   const wanted=new Set(matches.map(match=>detailKey(match.statistics_ref)).filter(Boolean));for(const key of statisticsCache.keys())if(!wanted.has(key))statisticsCache.delete(key);
@@ -87,11 +96,11 @@ function requestStatistics(matches=statisticsScopeMatches()){
   Promise.all(Array.from({length:Math.min(2,pending.length)},worker)).then(()=>{
     if(statisticsRequest!==request||request.controller.signal.aborted||rawDashboardSnapshot!==snapshot||statisticsScopeKey(statisticsScopeMatches())!==key)return;
     for(const [ref,value]of staged)statisticsCache.set(ref,value);
-  }).catch(error=>{if(statisticsRequest===request&&rawDashboardSnapshot===snapshot&&!request.controller.signal.aborted){statisticsError={key,message:error.message||'比赛统计暂不可用'};request.controller.abort();}}).finally(()=>{if(statisticsRequest!==request)return;statisticsRequest=null;if(rawDashboardSnapshot===snapshot)render();});
+  }).catch(error=>{if(statisticsRequest===request&&rawDashboardSnapshot===snapshot&&!request.controller.signal.aborted){statisticsError={key,message:error.message||t('Match statistics are unavailable.','比赛统计暂不可用')};request.controller.abort();}}).finally(()=>{if(statisticsRequest!==request)return;statisticsRequest=null;if(rawDashboardSnapshot===snapshot)render();});
 }
 function statisticsState(matches=statisticsScopeMatches()){
   const error=statisticsError?.key===statisticsScopeKey(matches)?statisticsError.message:null,request=statisticsRequest;
-  return `<div class="match-detail-state card" role="status" aria-live="polite">${error?'':'<div class="spinner"></div>'}<strong>${error?esc(error):'载入比赛统计'}</strong>${error?'<button type="button" class="button button-quiet" data-retry-statistics>重试读取</button>':`<span>${request?.completed??0} / ${request?.total??matches.length} 场</span>`}</div>`;
+  return `<div class="match-detail-state card" role="status" aria-live="polite">${error?'':'<div class="spinner"></div>'}<strong>${error?esc(error):t('Loading match statistics','载入比赛统计')}</strong>${error?'<button type="button" class="button button-quiet" data-retry-statistics>'+t('Retry','重试读取')+'</button>':`<span>${request?.completed??0} / ${request?.total??matches.length} ${t('matches','场')}</span>`}</div>`;
 }
 function cancelMatchDetail(){if(matchDetailRequest){matchDetailRequest.controller.abort();clearTimeout(matchDetailRequest.timeout);matchDetailRequest=null;}}
 function cacheMatchDetail(ref,full){const key=detailKey(ref);matchDetailCache.delete(key);matchDetailCache.set(key,full);while(matchDetailCache.size>2)matchDetailCache.delete(matchDetailCache.keys().next().value);matchDetailErrors.delete(key);}
@@ -189,9 +198,14 @@ function currentScope() { const matches=filteredMatches(); const rounds=matches.
 function currentMatch() { const matches=filteredMatches(); return matches.find(match=>match.match_id===state.selectedId)||matches[0]||null; }
 function currentRound(match=currentMatch()) { const rounds=match?.filteredRounds||[]; return rounds.find(round=>round.round_number===state.roundNumber)||rounds[0]||null; }
 function ensureSelection() { const match=currentMatch(); state.selectedId=match?.match_id||null; const round=currentRound(match); state.roundNumber=round?.round_number??null; if(round){const count=playbackModel(match,round).frames.length;state.positionIndex=Math.min(state.positionIndex,Math.max(0,count-1));} }
-function matchTime(match, full=false) { return match.match_time_verified ? date(match.match_started_at,full) : '日期未提供'; }
+function matchTime(match, full=false) { return match.match_time_verified ? date(match.match_started_at,full) : state.view==='overview'?t('Date unavailable','日期未提供'):'日期未提供'; }
 function fullScopeLabel(scope) { return `${scope.matches.length} 场比赛 · ${scope.rounds.length} 个有效回合${state.side==='all'?'':` · ${state.side} 阵营`}`; }
-function sectionTitle(title,aside='') { return `<div class="section-title"><h2>${esc(title)}</h2>${aside}<button type="button" class="coach-section-trigger" data-coach-section="${esc(String(title).slice(0,120))}" aria-label="分析${esc(String(title).slice(0,120))}区块">Agent 分析 ↗</button></div>`; }
+function sectionTitle(title,aside='') {
+  const section=esc(String(title).slice(0,120));
+  const description=state.view==='overview'?t(`Analyze ${section}`,`分析${section}区块`):`分析${section}区块`;
+  const label=state.view==='overview'?t('Analyze with Agent','Agent 分析 ↗'):'Agent 分析 ↗';
+  return `<div class="section-title"><h2>${esc(title)}</h2>${aside}<button type="button" class="coach-section-trigger" data-coach-section="${section}" aria-label="${description}">${label}</button></div>`;
+}
 function detailCell(label,value,note='') { return `<div class="detail-cell"><span>${esc(label)}</span><strong>${esc(value)}</strong>${note?`<small>${esc(note)}</small>`:''}</div>`; }
 const palette={mint:'#71e3bb',blue:'#73a8ff',orange:'#f4bd77',violet:'#ad9cf2',red:'#ef8c98',dim:'#7f91a5'};
 const quantile=(values,q)=>{const data=values.filter(value=>number(value)!==null).sort((a,b)=>a-b);if(!data.length)return null;const at=(data.length-1)*q,lower=Math.floor(at);return data[lower]+(data[Math.min(lower+1,data.length-1)]-data[lower])*(at-lower);};
@@ -419,11 +433,17 @@ function startAimPlayback(){
 }
 
 function weaponGlyph(weapon){return `<svg class="weapon-glyph" viewBox="0 0 48 20" aria-hidden="true" fill="currentColor">${utilityWeapons.has(weapon)?'<circle cx="22" cy="11" r="6"/><path d="M20 1h6v5h-6zM26 2h6v2h-6z"/>':'<path d="M4 8h7l4-3h20v2h10v2H34l-4 3h-8l-1 6h-5l-1-6h-4l-6 5H2zM23 4h7v2h-7z"/>'}</svg>`;}
-function empty(reason='当前筛选下没有已完成的 Demo。') { return `<div class="empty-state"><div class="empty-icon">⌖</div><h2>还没有可展示的回合</h2><p>${esc(reason)}</p><button class="button button-primary" data-action="reset" type="button">重置筛选</button></div>`; }
+function empty(reason) {
+  const overviewPage=state.view==='overview';
+  const title=overviewPage?t('No rounds to display','还没有可展示的回合'):'还没有可展示的回合';
+  const message=reason??(overviewPage?t('No processed demos match these filters.','当前筛选下没有已完成的 Demo。'):'当前筛选下没有已完成的 Demo。');
+  const action=overviewPage?t('Reset filters','重置筛选'):'重置筛选';
+  return `<div class="empty-state"><div class="empty-icon">⌖</div><h2>${title}</h2><p>${esc(message)}</p><button class="button button-primary" data-action="reset" type="button">${action}</button></div>`;
+}
 function normalizeMatch(match){return {...match,match_time_verified:match.match_time_verified??match.provenance?.match_time_verified??false,rounds:match.rounds.map(round=>({...round,positions:Array.isArray(round.positions)?round.positions:[],events:Array.isArray(round.events)?round.events:Array.isArray(round.analysis?.timeline)?round.analysis.timeline:[]}))};}
 function normalizeData(payload) {
   const data=payload.dashboard||payload.data||payload;
-  if(!data||!Array.isArray(data.matches)) throw new Error('分析数据格式不完整，请刷新重试。');
+  if(!data||!Array.isArray(data.matches)) throw new Error(t('The dashboard data is incomplete. Refresh the page to retry.','分析数据格式不完整，请刷新重试。'));
   return {...data,matches:data.matches.filter(match=>match&&Array.isArray(match.rounds)&&match.match_id).map(normalizeMatch).sort((a,b)=>(new Date(b.match_started_at||b.parsed_at).getTime()||0)-(new Date(a.match_started_at||a.parsed_at).getTime()||0))};
 }
 async function loadData() {
@@ -433,35 +453,38 @@ async function loadData() {
   syncButton.disabled=true;
   syncButton.dataset.syncState='loading_snapshot';
   syncButton.setAttribute('aria-busy','true');
-  if(syncLabel)syncLabel.textContent='正在读取数据';
+  if(syncLabel)syncLabel.textContent=t('Loading data','正在读取数据');
   $('#notice').hidden=true;
   if(!state.data){$('#loading').hidden=false;$('#fatal-error').hidden=true;}
   fetchController=new AbortController();
   const timeout=setTimeout(()=>fetchController.abort(),30000);
   try {
     const response=await fetch('/api/dashboard',{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:fetchController.signal});
-    if(!response.ok) throw new Error(response.status===401||response.status===403?'请先登录此私人空间，再读取你的比赛数据。':response.status===503?'服务暂时不可用，请稍后重试。':`读取分析数据失败（${response.status}），请稍后重试。`);
+    if(!response.ok) throw new Error(response.status===401||response.status===403?t('Sign in to your private workspace to view match data.','请先登录此私人空间，再读取你的比赛数据。'):response.status===503?t('The service is temporarily unavailable. Try again later.','服务暂时不可用，请稍后重试。'):t(`Could not load match data (HTTP ${response.status}). Try again later.`,`读取分析数据失败（${response.status}），请稍后重试。`));
     const payload=await response.json(),snapshot=payload.dashboard||payload.data||payload,data=normalizeData(snapshot);cancelMatchDetail();cancelStatistics();statisticsCache.clear();statisticsError=null;cancelReplayDecode();cancelAimDecode();stopPlayback();rawDashboardSnapshot=snapshot;state.data=data;matchDetailErrors.clear();const detailKeys=new Set(data.matches.map(match=>detailKey(match.detail_ref)));for(const key of matchDetailCache.keys())if(!detailKeys.has(key))matchDetailCache.delete(key);
     $('#loading').hidden=true;$('#fatal-error').hidden=true;$('#dashboard').hidden=false;
-    $('#player-name').textContent=state.data.profile?.name||state.data.matches[0]?.player?.name||'我的 CS2 档案';
+    const playerName=state.data.profile?.name||state.data.matches[0]?.player?.name;
+    $('#player-name').textContent=playerName||t('My CS2 profile','我的 CS2 档案');
+    const initials=String(playerName??'').match(/[\p{L}\p{N}]+/gu)?.slice(0,2).map(part=>[...part][0]).join('');
+    $('#player-avatar').textContent=initials?.toLocaleUpperCase(locale)||'CS';
     const oldMap=state.map;
-    $('#map-filter').innerHTML='<option value="all">全部地图</option>'+[...new Set(state.data.matches.map(match=>match.map_name))].sort().map(map=>`<option value="${esc(map)}">${esc(mapName(map))}</option>`).join('');
+    $('#map-filter').innerHTML='<option value="all">'+t('All maps','全部地图')+'</option>'+[...new Set(state.data.matches.map(match=>match.map_name))].sort().map(map=>`<option value="${esc(map)}">${esc(mapName(map))}</option>`).join('');
     state.map=[...$('#map-filter').options].some(option=>option.value===oldMap)?oldMap:'all';$('#map-filter').value=state.map;
     const updated=state.data.generated_at||state.data.source?.latest_parse_at;
-    $('#updated-label').textContent=updated?`更新 ${date(updated)}`:'已读取现有分析数据';
+    $('#updated-label').textContent=updated?t(`Updated ${date(updated)}`,`更新 ${date(updated)}`):t('Match data loaded','已读取现有分析数据');
     const stale=state.data.sync?.stale||payloadStale(state.data);
-    if(state.data.coverage?.bootstrap_summary_only)showNotice('当前显示汇总数据，详细回放暂不可用');
-    else if(stale) showNotice('当前为最近一次成功更新的数据');
+    if(state.data.coverage?.bootstrap_summary_only)showNotice(t('Showing summary data. Detailed replays are temporarily unavailable.','当前显示汇总数据，详细回放暂不可用'));
+    else if(stale) showNotice(t('Showing the last successfully synced data.','当前为最近一次成功更新的数据'));
     ensureSelection();render();
   } catch(error) {
-    const message=error.name==='AbortError'?'连接超时，请稍后重试。':error.message||'暂时无法连接分析服务。';
-    if(state.data){showNotice(`${message} 已保留当前已加载的数据。`,'error');} else {$('#loading').hidden=true;$('#fatal-error').hidden=false;$('#fatal-error-message').textContent=message;}
+    const message=error.name==='AbortError'?t('The connection timed out. Try again later.','连接超时，请稍后重试。'):error.message||t('Could not connect to the analysis service.','暂时无法连接分析服务。');
+    if(state.data){showNotice(t(`${message} Previously loaded data is still available.`,`${message} 已保留当前已加载的数据。`),'error');} else {$('#loading').hidden=true;$('#fatal-error').hidden=false;$('#fatal-error-message').textContent=message;}
   } finally {
     clearTimeout(timeout);state.refreshing=false;
     if(syncController)syncController.repaint();
     else {
       syncButton.disabled=false;syncButton.dataset.syncState='idle';syncButton.removeAttribute('aria-busy');
-      if(syncLabel)syncLabel.textContent='同步 Demo';
+      if(syncLabel)syncLabel.textContent=t('Sync demos','同步 Demo');
     }
   }
 }
@@ -471,7 +494,7 @@ function stopPlayback(){stopAimPlayback();state.playing=false;if(state.timer!==n
 function cancelReplayDecode(){if(replayDecode){replayDecode.controller.abort();replayDecode=null;}if(replayShotDecode){replayShotDecode.controller.abort();replayShotDecode=null;}}
 function cancelAimDecode(){if(aimTrajectoryDecode){aimTrajectoryDecode.controller.abort();aimTrajectoryDecode=null;}}
 function watchSyncProgress(){syncController?.watch?.(state.view==='sources'&&!document.hidden);}
-function navigate(view, focus=false){if(!titles[view])view='overview';if(view!==state.view)coachSectionFocus=null;if(view==='coach'&&state.view!=='coach'&&state.data)coachContext=analysisContext();stopPlayback();if(view!=='replay'){cancelReplayDecode();coachReplayTarget=null;}if(view!=='mechanics'){cancelAimDecode();coachEvidenceTarget=null;}state.view=view;const [label,title,subtitle,kicker]=titles[view];$('#breadcrumb-view').textContent=label;$('#page-title').textContent=title;$('#page-kicker').textContent=kicker;$('#page-subtitle').textContent=subtitle;$$('[data-view]').forEach(link=>{const active=link.dataset.view===view;link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});$$('.view-section').forEach(section=>section.hidden=section.id!==`view-${view}`);if(state.data)render();watchSyncProgress();if(focus)$('#main').focus({preventScroll:true});}
+function navigate(view, focus=false){if(!Object.hasOwn(titles,view))view='overview';if(view!==state.view)coachSectionFocus=null;if(view==='coach'&&state.view!=='coach'&&state.data)coachContext=analysisContext();stopPlayback();if(view!=='replay'){cancelReplayDecode();coachReplayTarget=null;}if(view!=='mechanics'){cancelAimDecode();coachEvidenceTarget=null;}state.view=view;const [title,subtitle,kicker]=titles[view];$('#breadcrumb-view').textContent=title;$('#page-title').textContent=title;$('#page-kicker').textContent=kicker;$('#page-subtitle').textContent=subtitle;$$('[data-view]').forEach(link=>{const active=link.dataset.view===view;link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});$$('.view-section').forEach(section=>section.hidden=section.id!==`view-${view}`);if(state.data)render();watchSyncProgress();if(focus)$('#main').focus({preventScroll:true});}
 function render(){
   if(!state.data)return;
   coachSurfaceController?.destroy();coachSurfaceController=null;coachSurfaceHost?.remove();coachSurfaceHost=null;
@@ -479,7 +502,7 @@ function render(){
   const statisticsMatches=statisticsScopeMatches(),requiresStatistics=['overview','mechanics','players','sources'].includes(state.view);
   if(state.view!=='players'&&playersController){playersController.destroy();playersController=null;}
   if(requiresStatistics)requestStatistics(statisticsMatches);else{cancelStatistics();const wanted=new Set(statisticsMatches.map(match=>detailKey(match.statistics_ref)));for(const key of statisticsCache.keys())if(!wanted.has(key))statisticsCache.delete(key);}
-  $('#sidebar-matches').textContent=String(state.data.matches.length);$('#sidebar-rounds').textContent=`${state.data.matches.reduce((n,m)=>n+m.rounds.length,0)} 回合`;
+  $('#sidebar-matches').textContent=String(state.data.matches.length);const roundCount=state.data.matches.reduce((n,m)=>n+m.rounds.length,0);$('#sidebar-rounds').textContent=t(`${roundCount} ${roundCount===1?'round':'rounds'}`,`${roundCount} 回合`);
   if(requiresStatistics&&!statisticsReady(statisticsMatches)){stopPlayback();cancelMatchDetail();if(playersController){playersController.destroy();playersController=null;}$$('.view-section').forEach(section=>{section.hidden=section.id!==`view-${state.view}`;if(!section.hidden)section.innerHTML=state.view==='sources'?sourcesView(false):statisticsState(statisticsMatches);});return;}
   const focused=document.activeElement,focusId=focused?.id,burstKind=focused?.dataset?.burstKind;stopPlayback();ensureSelection();const scope=currentScope();applyCoachEvidenceTarget(scope);const detailId=desiredDetailMatchId(scope);if(matchDetailRequest?.id!==detailId)cancelMatchDetail();if(detailId)requestMatchDetail(detailId);const views={overview,matches:matchView,mechanics:mechanicsView,replay:replayView,sources:sourcesView};$$('.view-section').forEach(section=>{const active=section.id===`view-${state.view}`;section.hidden=!active;if(['view-players','view-coach'].includes(section.id))return;section.innerHTML=active?views[state.view](scope):'';});if(state.view==='players')renderPlayersView();if(state.view==='coach')renderCoachView();else renderCoachSurface();if(state.view==='replay'&&!needsMatchDetail(detailId))updatePath();if(state.view==='mechanics'&&state.labTab==='playback'&&!needsMatchDetail(detailId))updateAimFrame();if(focusId)document.getElementById(focusId)?.focus({preventScroll:true});else if(burstKind)document.querySelector('[data-burst-kind="'+burstKind+'"]')?.focus({preventScroll:true});
 }
@@ -569,20 +592,85 @@ window.CS2Analyst=Object.freeze({getContext:()=>structuredClone(analysisContext(
 
 function overview(scope){
   if(!scope.matches.length)return empty();const s=scope.stats,entry=scope.rounds.filter(round=>round.opening_kill||round.opening_death),entryRate=ratio(s.opening_kills,entry.length,100),trend=[...scope.matches].reverse(),metric=state.trendMetric;
-  return `<div class="overview-summary"><span class="scope-eyebrow">${scope.matches.length} MATCHES <i></i> ${s.rounds} ROUNDS</span><span class="scope-period">${esc(trend[0]?matchTime(trend[0]):'')} — ${esc(trend.at(-1)?matchTime(trend.at(-1)):'')}</span></div>
-  <div class="metric-grid six">${metricTile('平均回合伤害',format(s.adr,1),'',`${format(s.damage)} HP / ${s.rounds} 回合`,'有效敌方 HP 伤害 / 有效回合数。')}${metricTile('KAST',format(s.kast_pct,1),'%',`${s.kast_rounds} / ${s.rounds} 回合`,'击杀、助攻、存活或死亡后5秒内被队友补枪，满足其一。','blue')}${metricTile('K / D',format(s.kd,2),'',`${s.kills} K / ${s.deaths} D`,'敌方击杀数 / 阵亡数。','violet')}${metricTile('爆头击杀率',format(s.headshot_pct,1),'%',`${s.headshot_kills} / ${s.kills} 击杀`,'爆头击杀数 / 敌方击杀数。','orange')}${metricTile('首个击杀交换',format(entryRate,1),'%',`${s.opening_kills} 首杀 / ${s.opening_deaths} 首死`,'本人首杀数 / 本人首杀与首死之和。','blue')}${metricTile('回合获胜',format(s.win_pct,1),'%',`${s.wins} W / ${s.rounds-s.wins} L`,'已解析有效回合的获胜占比。','mint')}</div>
-  <div class="analytics-grid wide"><article class="card chart-panel">${sectionTitle('比赛表现',`<div class="chart-switch" role="group" aria-label="表现指标">${[['adr','ADR'],['kast_pct','KAST'],['kd','K/D']].map(([key,label])=>`<button type="button" data-trend="${key}" aria-pressed="${metric===key}">${label}</button>`).join('')}</div>`)}${lineChart([{name:metric==='adr'?'ADR':metric==='kd'?'K/D':'KAST',color:palette.mint,data:trend.map((match,i)=>({x:i+1,y:aggregate(match.filteredRounds)[metric]}))}],{title:'逐场比赛表现',xLabel:'比赛顺序',integerX:true,yLabel:metric==='adr'?'ADR':metric==='kd'?'K/D':'KAST / %',maxY:metric==='kast_pct'?100:undefined})}<div class="trend-match-labels">${trend.map((match,i)=>`<button type="button" data-open-match="${esc(match.match_id)}"><span class="trend-index">${String(i+1).padStart(2,'0')}</span><strong>${esc(mapName(match.map_name))}</strong><small>${esc(match.match_time_verified?dayKey(match.match_started_at)?.slice(5):'未标注日期')}</small></button>`).join('')}</div></article><article class="card">${sectionTitle('阵营对比',`<span class="micro-label">CT / T</span>`)}${['CT','T'].map(side=>{const a=aggregate(scope.rounds.filter(round=>round.side===side));return `<div class="side-analysis ${side.toLowerCase()}"><div><span class="side-token">${side}</span><span>${a.rounds} 回合</span><strong>${format(a.adr,1)}<small> ADR</small></strong></div><div class="side-stat-row"><span>K/D <b>${format(a.kd,2)}</b></span><span>KAST <b>${percent(a.kast_pct,1)}</b></span></div><div class="side-meter"><i style="width:${ratio(a.damage,Math.max(1,s.damage),100)||0}%"></i></div></div>`;}).join('')}<div class="side-total"><span>首杀</span><strong>${s.opening_kills}</strong><span>首死</span><strong>${s.opening_deaths}</strong></div></article></div>
-  <div class="analytics-grid map-review"><article class="card">${sectionTitle('地图表现',`<span class="micro-label">${new Set(scope.matches.map(m=>m.map_name)).size} MAPS</span>`)}<div class="map-performance-grid">${[...new Set(scope.matches.map(m=>m.map_name))].map(map=>{const matches=scope.matches.filter(m=>m.map_name===map),stats=aggregate(matches.flatMap(m=>m.filteredRounds));return `<button type="button" class="map-performance ${mapClass(map)}" data-filter-map="${esc(map)}" ${radarMaps[map]?`style="--map-image:url('/assets/radars/${map}.png')"`:''}><div class="map-performance-header"><span>${esc(mapName(map))}</span><small>${matches.length} 场 · ${stats.rounds} 回合</small></div><div class="map-performance-body"><div><strong>${format(stats.adr,1)}</strong><small>ADR</small></div><div><strong>${format(stats.kd,2)}</strong><small>K/D</small></div><div><strong>${percent(stats.kast_pct,0)}</strong><small>KAST</small></div></div><span class="map-open-arrow">↗</span></button>`;}).join('')}</div></article><article class="card review-flags">${sectionTitle('复盘标记',`<span class="micro-label">ROUND REVIEW</span>`)}${reviewFlags(scope)}</article></div>
-  <article class="card margin-bottom">${sectionTitle('回合伤害矩阵',`<div class="matrix-legend"><span>0 HP</span><i></i><span>200+ HP</span></div>`)}${roundMatrix(scope.matches)}</article>
-  <article class="card no-padding margin-bottom"><div class="card-header">${sectionTitle('最近对局',`<button class="text-button" type="button" data-go-view="matches">查看档案 ↗</button>`)}</div>${matchTable(scope.matches)}</article>`;
+  const matchCount=scope.matches.length;
+  const maps=[...new Set(scope.matches.map(match=>match.map_name))];
+  return `<div class="overview-summary">
+    <span class="scope-eyebrow">${matchCount} ${t(matchCount===1?'MATCH':'MATCHES','场比赛')} <i></i> ${s.rounds} ${t(s.rounds===1?'ROUND':'ROUNDS','回合')}</span>
+    <span class="scope-period">${esc(matchTime(trend[0]))} — ${esc(matchTime(trend.at(-1)))}</span>
+  </div>
+  <div class="metric-grid six">
+    ${metricTile(t('Average damage per round','平均回合伤害'),format(s.adr,1),'',`${format(s.damage)} HP / ${roundCount(s.rounds)}`,t('Valid enemy HP damage divided by valid rounds.','有效敌方 HP 伤害 / 有效回合数。'))}
+    ${metricTile('KAST',format(s.kast_pct,1),'%',`${s.kast_rounds} / ${roundCount(s.rounds)}`,t('Rounds with a kill, assist, survival, or a teammate trading your death within 5 seconds.','击杀、助攻、存活或死亡后5秒内被队友补枪，满足其一。'),'blue')}
+    ${metricTile('K / D',format(s.kd,2),'',`${s.kills} K / ${s.deaths} D`,t('Enemy kills divided by deaths.','敌方击杀数 / 阵亡数。'),'violet')}
+    ${metricTile(t('Headshot kill rate','爆头击杀率'),format(s.headshot_pct,1),'%',`${s.headshot_kills} / ${s.kills} ${t(s.kills===1?'kill':'kills','击杀')}`,t('Headshot kills divided by enemy kills.','爆头击杀数 / 敌方击杀数。'),'orange')}
+    ${metricTile(t('Opening duel win rate','首个击杀交换'),format(entryRate,1),'%',t(`${s.opening_kills} won / ${s.opening_deaths} lost`,`${s.opening_kills} 首杀 / ${s.opening_deaths} 首死`),t('Your opening kills divided by the sum of your opening kills and opening deaths.','本人首杀数 / 本人首杀与首死之和。'),'blue')}
+    ${metricTile(t('Round win rate','回合获胜'),format(s.win_pct,1),'%',`${s.wins} W / ${s.rounds-s.wins} L`,t('Rounds won as a share of parsed, valid rounds.','已解析有效回合的获胜占比。'),'mint')}
+  </div>
+  <div class="analytics-grid wide">
+    <article class="card chart-panel">
+      ${sectionTitle(t('Match performance','比赛表现'),`<div class="chart-switch" role="group" aria-label="${t('Performance metric','表现指标')}">${[['adr','ADR'],['kast_pct','KAST'],['kd','K/D']].map(([key,label])=>`<button type="button" data-trend="${key}" aria-pressed="${metric===key}">${label}</button>`).join('')}</div>`)}
+      ${lineChart([{name:metric==='adr'?'ADR':metric==='kd'?'K/D':'KAST',color:palette.mint,data:trend.map((match,i)=>({x:i+1,y:aggregate(match.filteredRounds)[metric]}))}],{title:t('Performance by match','逐场比赛表现'),xLabel:t('Match order','比赛顺序'),empty:t('No chart data','暂无曲线样本'),integerX:true,yLabel:metric==='adr'?'ADR':metric==='kd'?'K/D':'KAST / %',maxY:metric==='kast_pct'?100:undefined})}
+      <div class="trend-match-labels">${trend.map((match,i)=>`<button type="button" data-open-match="${esc(match.match_id)}"><span class="trend-index">${String(i+1).padStart(2,'0')}</span><strong>${esc(mapName(match.map_name))}</strong><small>${esc(match.match_time_verified?dayKey(match.match_started_at)?.slice(5):t('No date','未标注日期'))}</small></button>`).join('')}</div>
+    </article>
+    <article class="card">
+      ${sectionTitle(t('Side comparison','阵营对比'),`<span class="micro-label">CT / T</span>`)}
+      ${['CT','T'].map(side=>{
+        const a=aggregate(scope.rounds.filter(round=>round.side===side));
+        return `<div class="side-analysis ${side.toLowerCase()}"><div><span class="side-token">${side}</span><span>${roundCount(a.rounds)}</span><strong>${format(a.adr,1)}<small> ADR</small></strong></div><div class="side-stat-row"><span>K/D <b>${format(a.kd,2)}</b></span><span>KAST <b>${percent(a.kast_pct,1)}</b></span></div><div class="side-meter"><i style="width:${ratio(a.damage,Math.max(1,s.damage),100)||0}%"></i></div></div>`;
+      }).join('')}
+      <div class="side-total"><span>${t('Opening kills','首杀')}</span><strong>${s.opening_kills}</strong><span>${t('Opening deaths','首死')}</span><strong>${s.opening_deaths}</strong></div>
+    </article>
+  </div>
+  <div class="analytics-grid map-review">
+    <article class="card">
+      ${sectionTitle(t('Map performance','地图表现'),`<span class="micro-label">${maps.length} ${t(maps.length===1?'MAP':'MAPS','张地图')}</span>`)}
+      <div class="map-performance-grid">${maps.map(map=>{
+        const matches=scope.matches.filter(match=>match.map_name===map);
+        const stats=aggregate(matches.flatMap(match=>match.filteredRounds));
+        return `<button type="button" class="map-performance ${mapClass(map)}" data-filter-map="${esc(map)}" ${radarMaps[map]?`style="--map-image:url('/assets/radars/${map}.png')"`:''}><div class="map-performance-header"><span>${esc(mapName(map))}</span><small>${matches.length} ${t(matches.length===1?'match':'matches','场')} · ${roundCount(stats.rounds)}</small></div><div class="map-performance-body"><div><strong>${format(stats.adr,1)}</strong><small>ADR</small></div><div><strong>${format(stats.kd,2)}</strong><small>K/D</small></div><div><strong>${percent(stats.kast_pct,0)}</strong><small>KAST</small></div></div><span class="map-open-arrow">↗</span></button>`;
+      }).join('')}</div>
+    </article>
+    <article class="card review-flags">${sectionTitle(t('Review flags','复盘标记'),`<span class="micro-label">${t('ROUND REVIEW','回合复盘')}</span>`)}${reviewFlags(scope)}</article>
+  </div>
+  <article class="card margin-bottom">${sectionTitle(t('Round damage matrix','回合伤害矩阵'),`<div class="matrix-legend"><span>0 HP</span><i></i><span>200+ HP</span></div>`)}${roundMatrix(scope.matches)}</article>
+  <article class="card no-padding margin-bottom"><div class="card-header">${sectionTitle(t('Recent matches','最近对局'),`<button class="text-button" type="button" data-go-view="matches">${t('View match archive','查看档案 ↗')}</button>`)}</div>${matchTable(scope.matches)}</article>`;
 }
-function reviewFlags(scope){const rules=[{label:'零伤害阵亡',rows:scope.matches.flatMap(match=>match.filteredRounds.filter(r=>r.deaths&&r.damage===0).map(round=>({match,round}))),color:'orange'},{label:'回合首死',rows:scope.matches.flatMap(match=>match.filteredRounds.filter(r=>r.opening_death).map(round=>({match,round}))),color:'red'},{label:'多杀回合',rows:scope.matches.flatMap(match=>match.filteredRounds.filter(r=>r.kills>=2).map(round=>({match,round}))),color:'mint'}];return `<div class="review-flag-list">${rules.map(rule=>`<div class="review-flag"><span class="flag-marker ${rule.color}"></span><span>${rule.label}</span><strong>${rule.rows.length}</strong><div>${rule.rows.slice(0,3).map(({match,round})=>`<button type="button" data-evidence="${esc(match.match_id)}:r${round.round_number}" title="${esc(mapName(match.map_name))} R${round.round_number}">R${round.round_number}</button>`).join('')}</div></div>`).join('')}</div>`;}
+function roundCount(count){
+  return `${count} ${t(count===1?'round':'rounds','回合')}`;
+}
+function reviewFlags(scope){
+  const rules=[
+    {label:t('Zero-damage deaths','零伤害阵亡'),color:'orange',filter:round=>round.deaths&&round.damage===0},
+    {label:t('Opening deaths','回合首死'),color:'red',filter:round=>round.opening_death},
+    {label:t('Multi-kill rounds','多杀回合'),color:'mint',filter:round=>round.kills>=2},
+  ];
+  return `<div class="review-flag-list">${rules.map(rule=>{
+    const rows=scope.matches.flatMap(match=>match.filteredRounds.filter(rule.filter).map(round=>({match,round})));
+    return `<div class="review-flag"><span class="flag-marker ${rule.color}"></span><span>${rule.label}</span><strong>${rows.length}</strong><div>${rows.slice(0,3).map(({match,round})=>`<button type="button" data-evidence="${esc(match.match_id)}:r${round.round_number}" title="${esc(mapName(match.map_name))} R${round.round_number}">R${round.round_number}</button>`).join('')}</div></div>`;
+  }).join('')}</div>`;
+}
 function roundMatrix(matches){
   const numbers=[...new Set(matches.flatMap(match=>match.filteredRounds.map(round=>round.round_number)))].sort((a,b)=>a-b);
-  return `<div class="round-matrix"><div class="matrix-axis"><span>MAP / MATCH</span><div>${numbers.map(value=>`<small>${value}</small>`).join('')}</div></div>${matches.map(match=>{const byNumber=new Map(match.filteredRounds.map(round=>[round.round_number,round]));return `<div class="matrix-row"><button type="button" data-open-match="${esc(match.match_id)}"><b>${esc(mapName(match.map_name))}</b><small>${esc(match.match_time_verified?dayKey(match.match_started_at)?.slice(5):'—')}</small></button><div>${numbers.map(value=>{const round=byNumber.get(value);return round?`<button type="button" class="matrix-cell ${round.won?'won':''}" style="--cell-alpha:${round.damage?Math.min(.95,.18+round.damage/260*.77):.03}" data-evidence="${esc(match.match_id)}:r${round.round_number}" title="R${round.round_number} ${round.side} · ${round.kills}K/${round.deaths}D · ${round.damage} HP">${round.damage?round.damage:''}</button>`:'<span class="matrix-cell matrix-gap" aria-hidden="true"></span>';}).join('')}</div></div>`;}).join('')}</div>`;
+  return `<div class="round-matrix"><div class="matrix-axis"><span>${t('MAP / MATCH','地图 / 对局')}</span><div>${numbers.map(value=>`<small>${value}</small>`).join('')}</div></div>${matches.map(match=>{const byNumber=new Map(match.filteredRounds.map(round=>[round.round_number,round]));return `<div class="matrix-row"><button type="button" data-open-match="${esc(match.match_id)}"><b>${esc(mapName(match.map_name))}</b><small>${esc(match.match_time_verified?dayKey(match.match_started_at)?.slice(5):'—')}</small></button><div>${numbers.map(value=>{const round=byNumber.get(value);return round?`<button type="button" class="matrix-cell ${round.won?'won':''}" style="--cell-alpha:${round.damage?Math.min(.95,.18+round.damage/260*.77):.03}" data-evidence="${esc(match.match_id)}:r${round.round_number}" title="R${round.round_number} ${round.side} · ${round.kills}K/${round.deaths}D · ${round.damage} HP">${round.damage?round.damage:''}</button>`:'<span class="matrix-cell matrix-gap" aria-hidden="true"></span>';}).join('')}</div></div>`;}).join('')}</div>`;
 }
 
-function matchTable(matches){return `<div class="table-scroll"><table class="data-table"><thead><tr><th>比赛 / 地图</th><th>比赛时间</th><th>回合比分</th><th class="number">K / D / A</th><th class="number">ADR</th><th class="number">KAST</th><th class="number">爆头率</th><th></th></tr></thead><tbody>${matches.map(match=>{const s=aggregate(match.filteredRounds);return `<tr class="${state.selectedId===match.match_id?'selected-row':''}"><td><button class="match-link" data-open-match="${esc(match.match_id)}" type="button"><span class="map-symbol ${mapClass(match.map_name)}">${esc(mapInitial(match.map_name))}</span><span class="match-name"><span class="primary-cell">${esc(mapName(match.map_name))}</span><small>${s.rounds} 个有效回合${state.side==='all'?'':` · ${state.side}`}</small></span></button></td><td>${esc(matchTime(match))}<small>${match.match_time_verified?'Steam GC 已核验':'按解析顺序展示'}</small></td><td><span class="result-pill ${s.wins<s.rounds-s.wins?'loss':''}">${s.wins} : ${s.rounds-s.wins}</span></td><td class="number">${s.kills} / ${s.deaths} / ${s.assists}</td><td class="number teal-text">${format(s.adr,1)}</td><td class="number">${percent(s.kast_pct,1)}</td><td class="number">${percent(s.headshot_pct,1)}</td><td><button class="text-button" data-open-match="${esc(match.match_id)}" aria-label="查看 ${esc(mapName(match.map_name))} 详情" type="button">详情 ↗</button></td></tr>`;}).join('')}</tbody></table></div>`;}
+function matchTable(matches){
+  return `<div class="table-scroll"><table class="data-table">
+    <thead><tr><th>${t('Match / Map','比赛 / 地图')}</th><th>${t('Match time','比赛时间')}</th><th>${t('Round score','回合比分')}</th><th class="number">K / D / A</th><th class="number">ADR</th><th class="number">KAST</th><th class="number">${t('Headshot rate','爆头率')}</th><th></th></tr></thead>
+    <tbody>${matches.map(match=>{
+      const s=aggregate(match.filteredRounds);
+      const map=esc(mapName(match.map_name));
+      return `<tr class="${state.selectedId===match.match_id?'selected-row':''}">
+        <td><button class="match-link" data-open-match="${esc(match.match_id)}" type="button"><span class="map-symbol ${mapClass(match.map_name)}">${esc(mapInitial(match.map_name))}</span><span class="match-name"><span class="primary-cell">${map}</span><small>${s.rounds} ${t(s.rounds===1?'valid round':'valid rounds','个有效回合')}${state.side==='all'?'':` · ${state.side}`}</small></span></button></td>
+        <td>${esc(matchTime(match))}<small>${match.match_time_verified?t('Verified by Steam GC','Steam GC 已核验'):t('Shown in parse order','按解析顺序展示')}</small></td>
+        <td><span class="result-pill ${s.wins<s.rounds-s.wins?'loss':''}">${s.wins} : ${s.rounds-s.wins}</span></td>
+        <td class="number">${s.kills} / ${s.deaths} / ${s.assists}</td>
+        <td class="number teal-text">${format(s.adr,1)}</td><td class="number">${percent(s.kast_pct,1)}</td><td class="number">${percent(s.headshot_pct,1)}</td>
+        <td><button class="text-button" data-open-match="${esc(match.match_id)}" aria-label="${t(`View ${map} details`,`查看 ${map} 详情`)}" type="button">${t('Details','详情 ↗')}</button></td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table></div>`;
+}
 function matchSelector(matches){return `<div class="match-selector-bar"><label>选择比赛 <select class="match-selector" aria-label="选择要复盘的比赛">${matches.map(match=>`<option value="${esc(match.match_id)}" ${state.selectedId===match.match_id?'selected':''}>${esc(mapName(match.map_name))} · ${esc(matchTime(match))} · ${match.filteredRounds.length} 回合</option>`).join('')}</select></label><span class="sample-badge">${state.side==='all'?'全阵营':`${state.side} 阵营`} · 仅展示有效回合</span></div>`;}
 function matchView(scope){
   const match=currentMatch();if(!match)return empty();if(needsMatchDetail(match.match_id))return `${matchSelector(scope.matches)}${matchDetailState(match.match_id)}`;const rounds=match.filteredRounds,s=aggregate(rounds),round=currentRound(match),economic=rounds.map(r=>({x:r.round_number,y:r.analysis?.economy?.equipment_value}));
@@ -905,66 +993,105 @@ function updateLegacyPath(){
   $('#position-time').textContent=stamp(at);$('#position-time-detail').textContent=seconds(at);$('#position-height').textContent=format(current.z,1);$('#position-place').textContent=current.place||current.place_name||'未提供区域名';$('#path-coordinates').textContent=`X ${format(current.x)}   Y ${format(current.y)}   ·   ${index+1} / ${positions.length}`;$('#position-scrubber').value=String(index);$('#position-scrubber').setAttribute('aria-valuetext',`${seconds(at)}，X ${format(current.x)}，Y ${format(current.y)}`);$('#path-stage').setAttribute('aria-label',`第 ${round.round_number} 回合，第 ${index+1} 个存活采样点，${seconds(at)}，X ${format(current.x)}，Y ${format(current.y)}`);
 }
 
-const jobStatus={complete:['已完成','teal'],pending:['排队中','muted'],retry:['待重试','t'],unavailable:['录像不可用','muted'],blocked_auth:['需要 Steam 登录','red']};
+const jobStatus={
+  complete:[t('Complete','已完成'),'teal'],
+  pending:[t('Queued','排队中'),'muted'],
+  retry:[t('Retry pending','待重试'),'t'],
+  unavailable:[t('Replay unavailable','录像不可用'),'muted'],
+  blocked_auth:[t('Steam sign-in required','需要 Steam 登录'),'red'],
+};
 const errorLabels={
-  download_network_error:'录像服务器暂时无法连接',
-  download_connection_reset:'录像服务器中断了连接',
-  download_socket_timeout:'等待录像服务器响应超时',
-  replay_url_unavailable:'Steam 尚未提供录像地址',
-  gc_url_unavailable:'Steam 尚未提供录像地址',
-  match_unavailable:'Steam 暂未返回该场比赛',
-  http_404:'录像服务器返回 HTTP 404',
-  replay_origin_pending:'Steam 已找到比赛，录像源站尚未提供文件',
-  steam_playing_elsewhere:'Steam 正在使用游戏会话',
-  steam_refresh_token_missing:'缺少 Steam 登录配置',
-  steam_refresh_token_expired:'Steam 登录已过期',
-  steam_refresh_token_rejected:'Steam 拒绝了当前登录',
-  steam_account_mismatch:'Steam 会话和分析账号不一致',
-  parser_no_live_rounds:'未识别到完整有效回合',
-  parser_timeout:'录像解析超时',
-  download_timeout:'录像下载超时',
-  manual_url_required:'需要补充录像来源',
+  download_network_error:t('Could not reach the replay server','录像服务器暂时无法连接'),
+  download_connection_reset:t('The replay server reset the connection','录像服务器中断了连接'),
+  download_socket_timeout:t('The replay server did not respond in time','等待录像服务器响应超时'),
+  replay_url_unavailable:t('Steam has not provided a replay URL','Steam 尚未提供录像地址'),
+  gc_url_unavailable:t('Steam has not provided a replay URL','Steam 尚未提供录像地址'),
+  match_unavailable:t('Steam has not returned this match','Steam 暂未返回该场比赛'),
+  http_404:t('Replay server returned HTTP 404','录像服务器返回 HTTP 404'),
+  replay_origin_pending:t('Steam found the match. The official replay file is still unavailable.','Steam 已找到比赛，录像源站尚未提供文件'),
+  steam_playing_elsewhere:t('A game is active on Steam','Steam 正在使用游戏会话'),
+  steam_refresh_token_missing:t('Steam sign-in is missing from the configuration','缺少 Steam 登录配置'),
+  steam_refresh_token_expired:t('Steam sign-in expired','Steam 登录已过期'),
+  steam_refresh_token_rejected:t('Steam rejected the current sign-in','Steam 拒绝了当前登录'),
+  steam_account_mismatch:t('The Steam session is for a different account','Steam 会话和分析账号不一致'),
+  parser_no_live_rounds:t('No complete live rounds were found','未识别到完整有效回合'),
+  parser_timeout:t('Replay parsing timed out','录像解析超时'),
+  download_timeout:t('Replay download timed out','录像下载超时'),
+  manual_url_required:t('A replay source is required','需要补充录像来源'),
 };
 const syncStatusCopy={
-  idle:['等待同步','可以手动同步，也会按项目设置定时运行。','idle'],
-  dispatching:['正在提交','正在等待同步任务回执。','active'],
-  queued:['任务已排队','等待 GitHub Actions 分配运行环境。','waiting'],
-  in_progress:['正在同步','正在同步比赛数据，当前分析仍可查看。','active'],
-  publishing:['正在更新网站','正在发布已保存的分析数据。','active'],
-  unknown:['结果待确认','暂时无法确认运行结果。','waiting'],
-  cooldown:['等待重试','同步请求间隔过短。','waiting'],
-  error:['暂时无法读取同步状态','稍后可以重新检查。','failed'],
-  not_configured:['同步服务尚未配置','可查看网站上次保存的同步数据。','idle'],
+  idle:[t('Ready to sync','等待同步'),t('Sync manually or wait for the next scheduled run.','可以手动同步，也会按项目设置定时运行。'),'idle'],
+  dispatching:[t('Submitting','正在提交'),t('Waiting for the sync request receipt.','正在等待同步任务回执。'),'active'],
+  queued:[t('Run queued','任务已排队'),t('Waiting for a GitHub Actions runner.','等待 GitHub Actions 分配运行环境。'),'waiting'],
+  in_progress:[t('Syncing demos','正在同步'),t('Match data is syncing. You can still browse the current analysis.','正在同步比赛数据，当前分析仍可查看。'),'active'],
+  publishing:[t('Updating site data','正在更新网站'),t('Publishing the saved analysis.','正在发布已保存的分析数据。'),'active'],
+  unknown:[t('Result unconfirmed','结果待确认'),t('The result could not be confirmed yet.','暂时无法确认运行结果。'),'waiting'],
+  cooldown:[t('Waiting to retry','等待重试'),t('The last sync request was too recent.','同步请求间隔过短。'),'waiting'],
+  error:[t('Could not read sync status','暂时无法读取同步状态'),t('Check again shortly.','稍后可以重新检查。'),'failed'],
+  not_configured:[t('Sync service is not configured','同步服务尚未配置'),t('The last saved sync data is available.','可查看网站上次保存的同步数据。'),'idle'],
 };
 const syncFailureCopy={
-  sync_not_configured:'网站尚未配置同步服务。',
-  github_access_denied:'GitHub 未授权读取或运行同步任务。',
-  github_unavailable:'暂时无法连接 GitHub。',
-  github_rate_limited:'GitHub 暂时限制了查询频率。',
-  workflow_unavailable:'当前同步工作流不可用。',
-  workflow_input_rejected:'GitHub 拒绝了本次同步请求。',
-  sign_in_required:'登录私人工作区后即可同步。',
-  sync_state_unavailable:'暂时无法读取上次同步状态。',
+  sync_not_configured:t('This site does not have Demo sync configured.','网站尚未配置同步服务。'),
+  github_access_denied:t('GitHub did not authorize reading or starting the sync workflow.','GitHub 未授权读取或运行同步任务。'),
+  github_unavailable:t('GitHub is temporarily unavailable.','暂时无法连接 GitHub。'),
+  github_rate_limited:t('GitHub has temporarily limited status requests.','GitHub 暂时限制了查询频率。'),
+  workflow_unavailable:t('The sync workflow is currently unavailable.','当前同步工作流不可用。'),
+  workflow_input_rejected:t('GitHub rejected the sync request.','GitHub 拒绝了本次同步请求。'),
+  sign_in_required:t('Sign in to the private workspace to sync demos.','登录私人工作区后即可同步。'),
+  sync_state_unavailable:t('The last sync status is temporarily unavailable.','暂时无法读取上次同步状态。'),
 };
-const syncStepLabels={queued:'待开始',in_progress:'进行中',completed:'已结束',skipped:'已跳过',failed:'未成功',cancelled:'已取消'};
+const syncStepLabels={
+  queued:t('Queued','待开始'),
+  in_progress:t('In progress','进行中'),
+  completed:t('Finished','已结束'),
+  skipped:t('Skipped','已跳过'),
+  failed:t('Failed','未成功'),
+  cancelled:t('Cancelled','已取消'),
+};
 const activeSyncStatuses=new Set(['dispatching','queued','in_progress','publishing']);
 const syncCount=value=>Number.isSafeInteger(value)&&value>=0?value:null;
 const syncTime=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))?`<time datetime="${esc(value)}">${esc(date(value))}</time>`:'—';
 const syncActivityLabels={
-  discovering:'查询 Steam 最近比赛',resolving:'向 Steam 获取录像地址',connecting:'连接录像服务器',downloading:'下载 Demo 文件',
-  decompressing:'解压 Demo 文件',validating:'检查 Demo 格式与校验值',parsing:'解析 Demo',analyzing:'计算比赛指标',
-  saving:'写入比赛统计与回放分片',checkpointing:'提交已保存的比赛数据',reporting:'生成本轮同步报告',
-  retrying:'等待再次连接录像服务器',settled:'记录单场结果',finished:'保存本轮结果',
+  discovering:t('Query recent Steam matches','查询 Steam 最近比赛'),
+  resolving:t('Request replay URL from Steam','向 Steam 获取录像地址'),
+  connecting:t('Connect to replay server','连接录像服务器'),
+  downloading:t('Download demo file','下载 Demo 文件'),
+  decompressing:t('Decompress demo file','解压 Demo 文件'),
+  validating:t('Check demo format and checksum','检查 Demo 格式与校验值'),
+  parsing:t('Parse demo','解析 Demo'),
+  analyzing:t('Compute match metrics','计算比赛指标'),
+  saving:t('Write statistics and replay shards','写入比赛统计与回放分片'),
+  checkpointing:t('Commit saved match data','提交已保存的比赛数据'),
+  reporting:t('Generate run report','生成本轮同步报告'),
+  retrying:t('Wait to reconnect to replay server','等待再次连接录像服务器'),
+  settled:t('Record match result','记录单场结果'),
+  finished:t('Save run result','保存本轮结果'),
 };
 const syncParserLabels={
-  start:'启动解析进程',header:'读取 Demo 文件头',player_info:'识别参赛玩家和本人账号',events:'提取击杀、伤害与道具事件',positions:'读取玩家位置与视角',
-  metrics:'计算逐回合表现',all_player_metrics:'计算全员逐回合统计',advanced_metrics:'计算进阶对局指标',crosshair_windows:'生成准星轨迹片段',
-  mechanics_targets:'计算目标关联与停步指标',radar_replay:'生成战术雷达帧',tactical_replay:'整理道具与交火回放',
+  start:t('Start parser','启动解析进程'),
+  header:t('Read demo header','读取 Demo 文件头'),
+  player_info:t('Identify players and tracked account','识别参赛玩家和本人账号'),
+  events:t('Extract kill, damage and utility events','提取击杀、伤害与道具事件'),
+  positions:t('Read player positions and view angles','读取玩家位置与视角'),
+  metrics:t('Compute round performance','计算逐回合表现'),
+  all_player_metrics:t('Compute round statistics for all players','计算全员逐回合统计'),
+  advanced_metrics:t('Compute advanced match metrics','计算进阶对局指标'),
+  crosshair_windows:t('Generate crosshair trace segments','生成准星轨迹片段'),
+  mechanics_targets:t('Compute target alignment and stopping metrics','计算目标关联与停步指标'),
+  radar_replay:t('Generate tactical radar frames','生成战术雷达帧'),
+  tactical_replay:t('Assemble utility and engagement replays','整理道具与交火回放'),
 };
-const syncJobResultLabels={complete:'已解析',verified:'回放来源已验证',retry:'等待重试',unavailable:'等待录像',blocked_auth:'需要 Steam 登录',deferred:'已暂缓'};
+const syncJobResultLabels={
+  complete:t('Parsed','已解析'),
+  verified:t('Replay source verified','回放来源已验证'),
+  retry:t('Waiting to retry','等待重试'),
+  unavailable:t('Waiting for replay','等待录像'),
+  blocked_auth:t('Steam sign-in required','需要 Steam 登录'),
+  deferred:t('Deferred','已暂缓'),
+};
 const activeSyncJobPhases=new Set(['connecting','downloading','decompressing','validating','parsing','analyzing','saving','retrying']);
 const syncActivityLabel=activity=>syncParserLabels[activity?.parser_stage]||syncActivityLabels[activity?.phase]||'';
-const syncErrorText=code=>typeof code==='string'&&/^[a-z0-9_]{1,64}$/.test(code)?errorLabels[code]||`同步诊断 ${code}`:'';
+const syncErrorText=code=>typeof code==='string'&&/^[a-z0-9_]{1,64}$/.test(code)?errorLabels[code]||t(`Sync error ${code}`,`同步诊断 ${code}`):'';
 function syncBytes(bytes){
   if(bytes>=1024**2)return `${format(bytes/1024**2,1)} MiB`;
   if(bytes>=1024)return `${format(bytes/1024,1)} KiB`;
@@ -987,7 +1114,7 @@ function syncPresentation(view,snapshot){
   if(result)({title,detail,tone}=result);
   if(view?.error&&syncFailureCopy[view.error])detail=syncFailureCopy[view.error];
   const retryAfter=syncCount(view?.retry_after);
-  if(status==='cooldown'&&retryAfter)detail=`${retryAfter} 秒后可以重新发起同步。`;
+  if(status==='cooldown'&&retryAfter)detail=t(`Try syncing again in ${retryAfter} ${retryAfter===1?'second':'seconds'}.`,`${retryAfter} 秒后可以重新发起同步。`);
   if(status==='in_progress')detail=!live?.stale&&syncActivityLabel(live)||stage?.label||detail;
   const inFlight=useLive&&status==='in_progress'&&activeSyncJobPhases.has(live.phase)&&syncCount(live.job_index)>0;
   return {status,active,title,detail,tone,run,progress,publication,demo,stage,live,counts,inFlight};
@@ -1003,32 +1130,36 @@ function syncLiveContent(live,status){
   const label=syncActivityLabel(live);
   if(!live||!label)return '';
   const jobPrefix=typeof live.job_id==='string'&&/^[a-f0-9]{24}$/.test(live.job_id)?live.job_id.slice(0,10):'';
-  const match=live.job_index?`任务 ${live.job_index}${live.selected_this_run>=live.job_index?` / ${live.selected_this_run}`:''}${jobPrefix?` · ${jobPrefix}`:''}`:jobPrefix;
-  const detail=[match,live.attempt?`第 ${live.attempt} 次尝试`:'',syncErrorText(live.error_code)].filter(Boolean).join(' · ');
+  const match=live.job_index?`${t('Job','任务')} ${live.job_index}${live.selected_this_run>=live.job_index?` / ${live.selected_this_run}`:''}${jobPrefix?` · ${jobPrefix}`:''}`:jobPrefix;
+  const detail=[match,live.attempt?t(`Attempt ${live.attempt}`,`第 ${live.attempt} 次尝试`):'',syncErrorText(live.error_code)].filter(Boolean).join(' · ');
   const current=status==='in_progress'&&!live.stale;
   const received=syncCount(live.received_bytes),total=syncCount(live.total_bytes);
   const downloading=current&&live.phase==='downloading';
   const determinate=downloading&&received!==null&&total>0&&received<=total;
-  const transfer=downloading?`<div class="sync-meter-block"><div class="sync-meter-readout"><span>录像传输</span><strong>${determinate?`${syncBytes(received)} / ${syncBytes(total)}`:received!==null?`已接收 ${syncBytes(received)}`:'等待下载响应'}</strong></div>${syncBar(received,total,'录像文件传输进度',!determinate)}</div>`:'';
-  const retry=live.retry_at?`<small>可重试时间 ${syncTime(live.retry_at)}</small>`:'';
-  const prefix=current?'当前工作':'最近记录';
+  const transferReadout=determinate?`${syncBytes(received)} / ${syncBytes(total)}`
+    :received!==null?t(`Received ${syncBytes(received)}`,`已接收 ${syncBytes(received)}`):t('Waiting for download response','等待下载响应');
+  const transfer=downloading?`<div class="sync-meter-block"><div class="sync-meter-readout"><span>${t('Replay transfer','录像传输')}</span><strong>${transferReadout}</strong></div>${syncBar(received,total,t('Replay transfer progress','录像文件传输进度'),!determinate)}</div>`:'';
+  const retry=live.retry_at?`<small>${t('Retry available','可重试时间')} ${syncTime(live.retry_at)}</small>`:'';
+  const prefix=current?t('Current activity','当前工作'):t('Latest activity','最近记录');
   return `<section class="sync-job-live sync-run-queue" aria-label="${prefix}"><span>${prefix} · ${syncTime(live.updated_at)}</span><div class="sync-job-detail"><strong>${esc(label)}</strong>${detail?`<small>${esc(detail)}</small>`:''}${retry}</div>${transfer}</section>`;
 }
 
 function syncJobResultsContent(records){
   const items=Array.isArray(records)?records.slice(0,20):[];
   if(!items.length)return '';
-  return `<section class="sync-run-queue" aria-label="本轮逐场结果"><span>本轮逐场结果</span><ol class="sync-stage-list sync-job-results">${items.map(item=>{
+  const label=t('Results by match','本轮逐场结果');
+  return `<section class="sync-run-queue" aria-label="${label}"><span>${label}</span><ol class="sync-stage-list sync-job-results">${items.map(item=>{
     const state=item.status==='complete'||item.status==='verified'?'completed':item.status==='blocked_auth'?'failed':'skipped';
-    const label=syncJobResultLabels[item.status]||'结果待确认',error=syncErrorText(item.error_code);
-    return `<li data-step-state="${state}"><span class="sync-stage-dot" aria-hidden="true"></span><span class="sync-stage-copy"><strong>任务 ${format(item.job_index)} · ${esc(label)}</strong><small>${esc(String(item.job_id||'').slice(0,10))}${error?` · ${esc(error)}`:''}${item.retry_at?` · 最早可重试 ${syncTime(item.retry_at)}`:''}</small></span></li>`;
+    const label=syncJobResultLabels[item.status]||t('Result unconfirmed','结果待确认'),error=syncErrorText(item.error_code);
+    return `<li data-step-state="${state}"><span class="sync-stage-dot" aria-hidden="true"></span><span class="sync-stage-copy"><strong>${t('Job','任务')} ${format(item.job_index)} · ${esc(label)}</strong><small>${esc(String(item.job_id||'').slice(0,10))}${error?` · ${esc(error)}`:''}${item.retry_at?` · ${t('Earliest retry','最早可重试')} ${syncTime(item.retry_at)}`:''}</small></span></li>`;
   }).join('')}</ol></section>`;
 }
 
 function syncActivityHistory(live){
   const rows=Array.isArray(live?.recent)?live.recent.filter(item=>syncActivityLabel(item)).slice(-5).reverse():[];
   if(!rows.length)return '';
-  return `<section class="sync-run-queue" aria-label="最近工作记录"><span>最近工作记录</span><ol class="sync-stage-list">${rows.map(item=>`<li><span class="sync-stage-dot" aria-hidden="true"></span><span class="sync-stage-copy"><strong>${esc(syncActivityLabel(item))}</strong><small>${syncTime(item.at||item.updated_at)}${item.job_index?` · 任务 ${format(item.job_index)}`:''}</small></span></li>`).join('')}</ol></section>`;
+  const label=t('Recent activity','最近工作记录');
+  return `<section class="sync-run-queue" aria-label="${label}"><span>${label}</span><ol class="sync-stage-list">${rows.map(item=>`<li><span class="sync-stage-dot" aria-hidden="true"></span><span class="sync-stage-copy"><strong>${esc(syncActivityLabel(item))}</strong><small>${syncTime(item.at||item.updated_at)}${item.job_index?` · ${t('Job','任务')} ${format(item.job_index)}`:''}</small></span></li>`).join('')}</ol></section>`;
 }
 
 function syncRunContent(view,snapshot,{dialog=false}={}){
@@ -1038,33 +1169,33 @@ function syncRunContent(view,snapshot,{dialog=false}={}){
   const shards=syncCount(publication?.staged_count),totalShards=syncCount(publication?.total_shards);
   let meter='';
   if(status==='publishing'&&shards!==null&&totalShards&&shards<=totalShards){
-    meter=`<div class="sync-meter-readout"><span>已准备统计与回放分片</span><strong>${shards} / ${totalShards}</strong></div>${syncBar(shards,totalShards,'已准备的分片')}`;
+    meter=`<div class="sync-meter-readout"><span>${t('Statistics and replay shards staged','已准备统计与回放分片')}</span><strong>${shards} / ${totalShards}</strong></div>${syncBar(shards,totalShards,t('Shards staged','已准备的分片'))}`;
   }else if(status!=='publishing'&&settled!==null&&selected&&settled<=selected){
-    meter=`<div class="sync-meter-readout"><span>队列处理进度</span><strong>${settled} / ${selected}</strong></div>${syncBar(settled,selected,'本轮已处理或推迟的任务')}`;
+    meter=`<div class="sync-meter-readout"><span>${t('Queue progress','队列处理进度')}</span><strong>${settled} / ${selected}</strong></div>${syncBar(settled,selected,t('Jobs processed or deferred in this run','本轮已处理或推迟的任务'))}`;
   }else if(active){
-    meter=syncBar(null,null,stage?.label||'等待同步进度',true);
+    meter=syncBar(null,null,stage?.label||t('Waiting for sync progress','等待同步进度'),true);
   }
-  const stats=[['已尝试',attempted],['已解析',completed],['推迟到下轮',deferred||null]].filter(([,value])=>value!==null);
-  const counterHint=!active&&demo?.checkpoint_state==='processing'?'<span class="sync-stale">最后一个已保存检查点</span>':'';
+  const stats=[[t('Attempted','已尝试'),attempted],[t('Parsed','已解析'),completed],[t('Deferred','推迟到下轮'),deferred||null]].filter(([,value])=>value!==null);
+  const counterHint=!active&&demo?.checkpoint_state==='processing'?`<span class="sync-stale">${t('Last saved checkpoint','最后一个已保存检查点')}</span>`:'';
   const counters=stats.length?`${counterHint}<dl class="sync-run-counts">${stats.map(([label,value])=>`<div><dt>${label}</dt><dd>${format(value)}</dd></div>`).join('')}</dl>`:'';
-  const queueCounts=[['已排队','pending'],['待重试','retry'],['待录像','unavailable'],['登录受阻','blocked_auth']]
+  const queueCounts=[[t('Queued','已排队'),'pending'],[t('Retry pending','待重试'),'retry'],[t('Waiting for replays','待录像'),'unavailable'],[t('Sign-in required','登录受阻'),'blocked_auth']]
     .map(([label,key])=>({label,key,value:syncCount(progress?.demo?.status_counts?.[key])}))
     .filter(({value})=>value!==null);
   const showQueue=queueCounts.length>0&&(dialog||queueCounts.some(({key,value})=>value!==syncCount(snapshot?.status_counts?.[key])));
-  const queue=showQueue?`<div class="sync-run-queue"><span>任务队列${demo?.last_run_at?` · ${syncTime(demo.last_run_at)}`:''}</span><dl class="sync-run-counts">${queueCounts.map(({label,value})=>`<div><dt>${label}</dt><dd>${format(value)}</dd></div>`).join('')}</dl></div>`:'';
+  const queue=showQueue?`<div class="sync-run-queue"><span>${t('Job queue','任务队列')}${demo?.last_run_at?` · ${syncTime(demo.last_run_at)}`:''}</span><dl class="sync-run-counts">${queueCounts.map(({label,value})=>`<div><dt>${label}</dt><dd>${format(value)}</dd></div>`).join('')}</dl></div>`:'';
   const steps=Array.isArray(progress?.steps)?progress.steps.slice(0,12):[];
-  const timeline=steps.length?`<ol class="sync-stage-list" aria-label="同步阶段">${steps.map(step=>{
+  const timeline=steps.length?`<ol class="sync-stage-list" aria-label="${t('Sync stages','同步阶段')}">${steps.map(step=>{
     const status=Object.hasOwn(syncStepLabels,step.state)?step.state:'queued';
     const ended=status==='completed'||status==='failed';
     const timestamp=ended?step.completed_at:step.started_at;
     return `<li data-step-state="${status}"${status==='in_progress'?' aria-current="step"':''}><span class="sync-stage-dot" aria-hidden="true"></span><span class="sync-stage-copy"><strong>${esc(step.label)}</strong><small>${syncStepLabels[status]}${timestamp?` · ${syncTime(timestamp)}`:''}</small></span></li>`;
   }).join('')}</ol>`:'';
   const runURL=/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/[1-9]\d{0,15}$/.test(run?.url||'')?run.url:null;
-  const foot=dialog&&runURL?`<a class="sync-run-link" href="${esc(runURL)}" target="_blank" rel="noopener noreferrer">查看 GitHub Actions 运行</a>`:'';
-  const time=run?.created_at?`<span>创建 ${syncTime(run.created_at)}</span>`:demo?.last_run_at?`<span>上次记录 ${syncTime(demo.last_run_at)}</span>`:'';
-  const publicationLabel=publication?.status==='updated'?'网站快照已更新':publication?.status==='unchanged'?'网站快照无新版本':'';
+  const foot=dialog&&runURL?`<a class="sync-run-link" href="${esc(runURL)}" target="_blank" rel="noopener noreferrer">${t('View GitHub Actions run','查看 GitHub Actions 运行')}</a>`:'';
+  const time=run?.created_at?`<span>${t('Created','创建')} ${syncTime(run.created_at)}</span>`:demo?.last_run_at?`<span>${t('Last recorded','上次记录')} ${syncTime(demo.last_run_at)}</span>`:'';
+  const publicationLabel=publication?.status==='updated'?t('Site snapshot updated','网站快照已更新'):publication?.status==='unchanged'?t('Site snapshot unchanged','网站快照无新版本'):'';
   const settledReport=!active&&progress?.demo?.checkpoint_state==='final';
-  const stale=!settledReport&&(view?.progress_stale||view?.read_error||live?.stale)?'同步状态暂未更新':'';
+  const stale=!settledReport&&(view?.progress_stale||view?.read_error||live?.stale)?t('Sync status has not refreshed','同步状态暂未更新'):'';
   const work=settledReport?'':syncLiveContent(live,status);
   const jobs=syncJobResultsContent(progress?.demo?.job_results);
   return `<div class="sync-run" data-sync-tone="${tone}" data-run-active="${active}">
@@ -1076,15 +1207,15 @@ function syncRunContent(view,snapshot,{dialog=false}={}){
 function describeSyncJob(job,now=Date.now()){
   const status=job.status,error=job.last_error_code,next=Date.parse(job.next_attempt_at||'');
   const retryScheduled=Number.isFinite(next),waiting=retryScheduled&&next>now;
-  let [label,tone]=Object.hasOwn(jobStatus,status)?jobStatus[status]:['状态待确认','muted'];
+  let [label,tone]=Object.hasOwn(jobStatus,status)?jobStatus[status]:[t('Status unconfirmed','状态待确认'),'muted'];
   let detail=Object.hasOwn(errorLabels,error)?errorLabels[error]:'';
-  if(status==='retry')label=waiting?'等待重试':retryScheduled?'可在下轮重试':'待重试';
-  if(status==='unavailable'&&retryScheduled)label=waiting?'等待录像':'下轮重新检查';
-  if(status==='unavailable'&&error==='replay_origin_pending')label='等待源站录像';
-  if(status==='pending'&&!detail)detail='等待下次同步调度';
-  if(status==='retry'&&error==='steam_playing_elsewhere')label='Steam 会话暂缓';
-  if(status==='blocked_auth'&&!detail)detail='检查 Steam 登录后再同步';
-  if(!detail&&error)detail=/^[a-z0-9_]{1,64}$/.test(error)?`同步诊断：${error}`:'暂未提供诊断';
+  if(status==='retry')label=waiting?t('Waiting to retry','等待重试'):retryScheduled?t('Eligible for next run','可在下轮重试'):jobStatus.retry[0];
+  if(status==='unavailable'&&retryScheduled)label=waiting?t('Waiting for replay','等待录像'):t('Check again next run','下轮重新检查');
+  if(status==='unavailable'&&error==='replay_origin_pending')label=t('Waiting for official replay file','等待源站录像');
+  if(status==='pending'&&!detail)detail=t('Waiting for the next scheduled sync','等待下次同步调度');
+  if(status==='retry'&&error==='steam_playing_elsewhere')label=t('Deferred while Steam is in use','Steam 会话暂缓');
+  if(status==='blocked_auth'&&!detail)detail=t('Check the Steam sign-in before syncing again','检查 Steam 登录后再同步');
+  if(!detail&&error)detail=/^[a-z0-9_]{1,64}$/.test(error)?t(`Sync error ${error}`,`同步诊断：${error}`):t('No error detail available','暂未提供诊断');
   return {label,tone,detail:detail||'—'};
 }
 
@@ -1094,8 +1225,9 @@ function syncQueueCard(sync){
     const {label,tone,detail}=describeSyncJob(job);
     return `<tr><td class="mono">${esc(String(job.job_id||job.id||'').slice(0,10))}</td><td>${tag(label,tone)}</td><td>${esc(detail)}</td><td>${syncTime(job.last_attempt_at)}</td><td>${syncTime(job.next_attempt_at)}</td></tr>`;
   }).join('');
-  const body=rows||`<tr><td colspan="5" class="table-empty">${sync.last_run_at?'当前数据未记录未完成任务':'暂无已保存的队列记录'}</td></tr>`;
-  return `<article class="card no-padding margin-bottom sync-queue"><div class="card-header">${sectionTitle('处理队列',sync.last_run_at?`<span class="sync-queue-time">队列记录 ${syncTime(sync.last_run_at)}</span>`:'')}</div><div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">任务</th><th scope="col">状态</th><th scope="col">最近结果</th><th scope="col">上次尝试</th><th scope="col">下次重试</th></tr></thead><tbody>${body}</tbody></table></div></article>`;
+  const body=rows||`<tr><td colspan="5" class="table-empty">${sync.last_run_at?t('No unfinished jobs in the current snapshot','当前数据未记录未完成任务'):t('No saved queue records','暂无已保存的队列记录')}</td></tr>`;
+  const timestamp=sync.last_run_at?`<span class="sync-queue-time">${t('Recorded','队列记录')} ${syncTime(sync.last_run_at)}</span>`:'';
+  return `<article class="card no-padding margin-bottom sync-queue"><div class="card-header">${sectionTitle(t('Sync queue','处理队列'),timestamp)}</div><div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">${t('Job','任务')}</th><th scope="col">${t('Status','状态')}</th><th scope="col">${t('Latest result','最近结果')}</th><th scope="col">${t('Last attempt','上次尝试')}</th><th scope="col">${t('Next retry','下次重试')}</th></tr></thead><tbody>${body}</tbody></table></div></article>`;
 }
 
 function showSyncProgress(view,{open=false}={}){
@@ -1204,6 +1336,7 @@ $('#date-filter').addEventListener('change',event=>{state.since=event.target.val
 $('#reset-filters').addEventListener('click',resetFilters);$('#retry-button').addEventListener('click',loadData);$('#export-button').addEventListener('click',()=>exportData('csv'));$('#export-json').addEventListener('click',()=>exportData('json'));
 window.addEventListener('hashchange',()=>navigate(location.hash.slice(1)||'overview'));
 document.addEventListener('visibilitychange',()=>{watchSyncProgress();if(document.hidden){stopPlayback();const button=$('#play-path');if(button){button.textContent='▶';button.setAttribute('aria-label','播放位置采样');}}});
+mountLocale();
 syncController=mountSync({button:$('#refresh-button'),resultButton:$('#sync-result-button'),reload:loadData,showProgress:showSyncProgress});
 navigate(location.hash.slice(1)||'overview');
 loadData();

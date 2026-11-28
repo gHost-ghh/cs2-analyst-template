@@ -20,7 +20,7 @@ export function createPreviewServer(){const coachSessionStore=createMemoryAgentS
  }
  const helper=await fs.readFile(new URL('assets/local-render/cs2lab-windows.zip',root)).catch(()=>null);
  if(helper)assets['/assets/local-render/cs2lab-windows.zip']={base64:helper.toString('base64'),type:'application/zip'};
- const modules={page:'ui/index.html',css:'ui/styles.css',client:'ui/app.js',playersClient:'ui/players.js',playersCss:'ui/players.css',coachClient:'ui/coach.js',coachCss:'ui/coach.css',syncClient:'ui/sync.js',nativeClient:'ui/native-render.js',nativeCss:'ui/native-render.css',visualClient:'ui/agent-visual.js',visualSpec:'shared/agent-visual.mjs',workflowClient:'ui/agent-workflow.js',workflowCss:'ui/agent-workflow.css',reasoningClient:'ui/agent-reasoning.js',reasoningCss:'ui/agent-reasoning.css'};
+ const modules={page:'ui/index.html',css:'ui/styles.css',client:'ui/app.js',localeClient:'ui/locale.js',playersClient:'ui/players.js',playersCss:'ui/players.css',coachClient:'ui/coach.js',coachCss:'ui/coach.css',syncClient:'ui/sync.js',nativeClient:'ui/native-render.js',nativeCss:'ui/native-render.css',visualClient:'ui/agent-visual.js',visualSpec:'shared/agent-visual.mjs',workflowClient:'ui/agent-workflow.js',workflowCss:'ui/agent-workflow.css',reasoningClient:'ui/agent-reasoning.js',reasoningCss:'ui/agent-reasoning.css'};
  const source=Object.fromEntries(await Promise.all(Object.entries(modules).map(async([key,file])=>[key,await read(file)])));
  const worker=makeWorker({...source,initial,assets,coachSessionStore});
  const chunks=[];let bytes=0;

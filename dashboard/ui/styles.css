@@ -348,3 +348,33 @@ html:has(.sync-receipt[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .sync-trigger, .sync-trigger::after, .sync-trigger-icon::before, .sync-run-icon::before, .sync-meter i, .sync-receipt[open] { animation: none !important; transition: none !important; }
   .sync-meter.is-indeterminate i { margin-inline: auto; }
 }
+
+.language-picker {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+.language-picker a {
+  display: grid;
+  min-width: 32px;
+  min-height: 29px;
+  padding-inline: 5px;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.language-picker a:hover,
+.language-picker a[aria-current] {
+  background: var(--panel-hover);
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .topbar-actions:has(.language-picker) { gap: 6px; }
+  .language-picker a { min-width: 28px; min-height: 27px; }
+}

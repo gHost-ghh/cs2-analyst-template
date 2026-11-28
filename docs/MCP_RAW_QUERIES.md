@@ -19,7 +19,7 @@ Example arguments after discovering the actual ID and fields:
   "filters": [{"field":"damage","op":"gt","value":0}],
   "offset": 0,
   "limit": 25,
-  "source_revision": "<actual source commit>"
+  "source_revision": "<source_revision from the current data catalog>"
 }
 ```
 

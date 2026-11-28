@@ -118,7 +118,7 @@ async function readStored(env) {
   if (!object) return null;
   return {object,value:await object.json()};
 }
-export function makeWorker({page,css,client,playersClient='',playersCss='',coachClient='',coachCss='',syncClient='',nativeClient='',nativeCss='',visualClient='',visualSpec='',workflowClient='',workflowCss='',reasoningClient='',reasoningCss='',initial,assets={},coachSessionStore=createMemoryAgentStore()}) {
+export function makeWorker({page,css,client,localeClient='',playersClient='',playersCss='',coachClient='',coachCss='',syncClient='',nativeClient='',nativeCss='',visualClient='',visualSpec='',workflowClient='',workflowCss='',reasoningClient='',reasoningCss='',initial,assets={},coachSessionStore=createMemoryAgentStore()}) {
   const owner=initial.profile.steamid64;
   const coachHandlers=new WeakMap(),coachMemory=coachSessionStore;
   const syncHandler=createSyncHandler({requireIdentity:true,onComplete:async(run,{token,store,env})=>{
@@ -375,7 +375,7 @@ export function makeWorker({page,css,client,playersClient='',playersCss='',coach
             return new Response(bytes,{headers:{...headers,'content-type':asset.type}});
           }
           const asset={
-            '/assets/app.js':[client,'text/javascript'],'/assets/styles.css':[css,'text/css'],
+            '/assets/app.js':[client,'text/javascript'],'/assets/locale.js':[localeClient,'text/javascript'],'/assets/styles.css':[css,'text/css'],
             '/assets/players.js':[playersClient,'text/javascript'],'/assets/players.css':[playersCss,'text/css'],
             '/assets/coach.js':[coachClient,'text/javascript'],'/assets/coach.css':[coachCss,'text/css'],
             '/assets/agent-workflow.js':[workflowClient,'text/javascript'],'/assets/agent-workflow.css':[workflowCss,'text/css'],'/assets/agent-reasoning.js':[reasoningClient,'text/javascript'],'/assets/agent-reasoning.css':[reasoningCss,'text/css'],
