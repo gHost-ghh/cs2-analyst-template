@@ -62,6 +62,35 @@ class GitCheckpointPublisher:
             raise CheckpointError("checkpoint_git_" + args[0].replace("-", "_"))
         return result.stdout
 
+    def hydrate_history(self) -> None:
+        """Only needed for a real job, upgrade or repair in the Actions checkout."""
+        if self._git("config", "--bool", "--get", "core.sparseCheckout", allow_failure=True).stdout.strip() == "true":
+            self._git("sparse-checkout", "disable", timeout=1200)
+
+    def heartbeat_only(self) -> bool:
+        """Scheduled probes may leave timestamps in the disposable runner only."""
+        import json
+        changed = self._git("status", "--porcelain", "-z", "--untracked-files=all", "--", "data", "reports")
+        clocks = {"data/gc_discovery.json": "last_checked_at",
+                  "reports/sync_status.json": "last_success_at",
+                  "reports/demo_status.json": "last_run_at"}
+        for row in changed.split("\0"):
+            if not row:
+                continue
+            path = row[3:]
+            if row[:3] != " M " or path not in clocks:
+                return False
+            if path == "reports/demo_status.json":
+                # The fast path has already proved the previous checkpoint was final.
+                continue
+            before = json.loads(self._git("show", "HEAD:" + path))
+            after = json.loads((self.root / path).read_bytes())
+            for record in (before, after):
+                record.pop(clocks[path], None)
+            if before != after:
+                return False
+        return True
+
     def mark_reports_ready(self, ready: bool, code: str = "checkpoint_report_generation_failed") -> None:
         if ready:
             self.report_error_path.unlink(missing_ok=True)

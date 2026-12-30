@@ -42,9 +42,24 @@ jobs:
         with:
           ref: ${{ github.ref }}
           persist-credentials: true
+          # Discovery needs only source, queue and compact receipts.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/demo_matches/
+            !/reports/dashboard.matches/
+            !/reports/dashboard.statistics/
+            !/reports/dashboard.transport/
+            !/web/
+            !/tools/
+      - name: Remember the checked-out dashboard revision
+        id: baseline
+        run: echo "index=$(git rev-parse --verify HEAD:reports/dashboard.index.json 2>/dev/null || echo none)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-demo.txt
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -53,7 +68,7 @@ jobs:
       - name: Install replay worker
         run: |
           python -m pip install -r requirements-demo.txt
-          npm ci --prefix steam --ignore-scripts
+          npm ci --prefix steam --ignore-scripts --prefer-offline --no-audit
       - name: Sync Steam codes and Leetify stats
         id: stats
         continue-on-error: true
@@ -81,7 +96,7 @@ jobs:
           TRIGGER_EVENT: ${{ github.event_name }}
           REQUESTED_JOB_LIMIT: ${{ inputs.job_limit }}
         run: |
-          args=(--upgrade-analysis --publish-checkpoints)
+          args=(--upgrade-analysis --publish-checkpoints --incremental)
           if [ "$BACKFILL_NATIVE_SOURCES" = "true" ]; then args+=(--backfill-native-sources); fi
           if [ "$RETRY_NOW" = "true" ] || [ "$TRIGGER_EVENT" = "push" ]; then args+=(--retry-now); fi
           if [ "$TRIGGER_EVENT" = "push" ]; then
@@ -97,6 +112,10 @@ jobs:
         env:
           DEMOS_OUTCOME: ${{ steps.demos.outcome }}
         run: |
+          if [ "${{ steps.demos.outputs.reused }}" = "true" ]; then
+            echo "No due matches or analysis upgrades. Reused the existing dashboard without rebuilding historical shards." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ "$DEMOS_OUTCOME" = "success" ] && [ -f reports/demo_status.json ] &&
              jq -e '.run_outcome == "deferred_steam_playing_elsewhere"' reports/demo_status.json >/dev/null; then
             printf 'Steam 正在进行游戏。需要 Steam GC 的任务已推迟，保留到后续同步。\n\n' >> "$GITHUB_STEP_SUMMARY"
@@ -104,8 +123,15 @@ jobs:
           if [ -f reports/demo_latest.md ]; then cat reports/demo_latest.md >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Commit generated data only when changed
         id: commit
-        if: ${{ always() && !cancelled() }}
-        run: python -m cs2demo.checkpoint --root . --github-output "$GITHUB_OUTPUT"
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' && steps.demos.outputs.heartbeat != 'true' }}
+        env:
+          ORIGINAL_INDEX: ${{ steps.baseline.outputs.index }}
+        run: |
+          python -m cs2demo.checkpoint --root . --github-output "$GITHUB_OUTPUT"
+          current=$(git rev-parse --verify HEAD:reports/dashboard.index.json 2>/dev/null || echo none)
+          if [ "$current" != none ] && [ "$current" != "$ORIGINAL_INDEX" ]; then
+            echo 'dashboard_changed=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Propagate service errors after saving progress
         if: ${{ always() && !cancelled() }}
         env:

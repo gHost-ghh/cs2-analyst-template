@@ -195,6 +195,15 @@ def mark_failure(job: dict, code: str, now: datetime, *, status="retry", retry_a
         delay = timedelta(minutes=min(60, 10 * 2 ** (streak - 1)))
     if kind == "publication" and status == "unavailable" and recent_replay(job, now):
         delay = timedelta(minutes=min(240, 30 * 2 ** (streak - 1)))
+    # A stale official replay repeatedly missing for a month should not cause
+    # daily multi-GB checkouts. Explicit retry and manual URLs still take priority.
+    if code == "http_404" and status == "unavailable" and job.get("source") == "steam_gc" and streak >= 8:
+        try:
+            started = datetime.fromisoformat(job["match_started_at"].replace("Z", "+00:00"))
+            if now - started >= timedelta(days=30):
+                delay = timedelta(days=30)
+        except (KeyError, AttributeError, ValueError, TypeError):
+            pass
     if type(retry_after_seconds) is int and retry_after_seconds > 0:
         delay = max(delay, timedelta(seconds=min(86400, retry_after_seconds)))
     job["next_attempt_at"] = (now + delay).isoformat()
@@ -268,11 +277,52 @@ def steam_session_in_use(result: dict | None) -> bool:
             and str(result.get("error_code", "")).lower() == STEAM_PLAYING_ELSEWHERE)
 
 
+def reusable_snapshot(reports: Path, state: dict, steamid: str, discovery, upgrade_analysis: bool):
+    """Prove that the last complete report still describes the queue before skipping history."""
+    from .advanced import ANALYSIS_VERSION
+    from .shards import validate_index
+    from .report import _unfinished_job
+
+    if not discovery or discovery.get("status") != "discovered" or discovery.get("newly_queued"):
+        return None
+    try:
+        status = read_json(reports / "demo_status.json", {})
+        if status.get("checkpoint_state") != "final":
+            return None
+        index = read_json(reports / "dashboard.index.json", {})
+        refs = validate_index(index)
+        if (index["profile"]["steamid64"] != steamid or index.get("excluded") or
+                index["sync"]["discovery"].get("status") != "discovered" or
+                len(index["_cs2_storage"]["statistics_refs"]) != len(refs)):
+            return None
+        jobs = state["jobs"]
+        complete = {k for k, job in jobs.items() if job["status"] == "complete"}
+        if set(refs) != complete or len(complete) != index["matches_analyzed"]:
+            return None
+        for match in index["matches"]:
+            job = jobs[match["match_id"]]
+            if (job.get("parsed_at") != match.get("parsed_at") or
+                    job.get("analysis_version") != match.get("analysis_version") or
+                    upgrade_analysis and job.get("source") == "steam_gc" and
+                    match.get("analysis_version") != ANALYSIS_VERSION):
+                return None
+        waiting = {k: _unfinished_job(k, j) for k, j in jobs.items() if k not in complete}
+        if waiting != {j["job_id"]: j for j in index["sync"]["unfinished_jobs"]}:
+            return None
+        snapshot = read_json(reports / "demo_snapshot.json", {})
+        if (snapshot["steamid64"] != steamid or snapshot["matches_analyzed"] != len(complete) or
+                snapshot["status_counts"] != index["sync"]["status_counts"] or snapshot["status_counts"].get("blocked_auth")):
+            return None
+        return snapshot
+    except (OSError, KeyError, ValueError, TypeError, AttributeError):
+        return None
+
+
 def run_pipeline(root: Path, steamid: str, *, limit: int = 1, url: str | None = None,
                  code: str | None = None, local_demo: Path | None = None,
                  force: bool = False, parser=None, upgrade_analysis: bool = False,
                  download_timeout_seconds: int = 900, checkpoint_publisher=None,
-                 backfill_native_sources: bool = False, live_progress=None) -> dict:
+                 backfill_native_sources: bool = False, live_progress=None, incremental=False) -> dict:
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 20:
         raise ValueError("invalid_job_limit")
     if not isinstance(download_timeout_seconds, int) or isinstance(download_timeout_seconds, bool) or not 60 <= download_timeout_seconds <= 1800:
@@ -303,8 +353,13 @@ def run_pipeline(root: Path, steamid: str, *, limit: int = 1, url: str | None = 
                 job["status"] = "pending"
     current = now_utc()
     candidates = [j for j in state["jobs"].values() if due(j, current, force or j is override)]
+    reuse = None
+    if incremental and not (candidates or override or backfill_native_sources or force):
+        reuse = reusable_snapshot(reports, state, steamid, discovery, upgrade_analysis)
+    if incremental and reuse is None and checkpoint_publisher:
+        checkpoint_publisher.hydrate_history()
     upgrades = []
-    if upgrade_analysis:
+    if upgrade_analysis and reuse is None:
         from .advanced import ANALYSIS_VERSION
         for job in state["jobs"].values():
             if job.get("status") != "complete" or job.get("source") != "steam_gc":
@@ -399,6 +454,12 @@ def run_pipeline(root: Path, steamid: str, *, limit: int = 1, url: str | None = 
         progress("checkpointing", **fields)
         # Reports can fail independently of an already validated parse result.
         # Keep the raw result and queue durable even when report export fails.
+        if incremental:
+            # Preserve every raw result immediately. Export the full historical
+            # dashboard once, after the batch settles and final counts are known.
+            record_run_status("partial", "processing")
+            checkpoint_publisher.publish(include_reports=True)
+            return
         ready = False
         try:
             from .report import generate_reports
@@ -435,6 +496,21 @@ def run_pipeline(root: Path, steamid: str, *, limit: int = 1, url: str | None = 
         progress("settled", **fields)
         if not deferred:
             checkpoint_progress(**fields)
+
+    if reuse is not None:
+        # Manual runs retain a run-bound receipt. A scheduled heartbeat with no
+        # changes needs neither a new Git commit nor a new data revision.
+        reuse.update(run_outcome="idle", deferred_this_run=0)
+        record_run_status("idle", "final", matches_analyzed=reuse["matches_analyzed"],
+                          status_counts=reuse["status_counts"])
+        if checkpoint_publisher:
+            from .checkpoint import write_workflow_output
+            write_workflow_output("reused", "true")
+            if os.getenv("GITHUB_EVENT_NAME") == "schedule" and checkpoint_publisher.heartbeat_only():
+                write_workflow_output("heartbeat", "true")
+        progress("finished", run_outcome="idle")
+        print("No due jobs or pending upgrades. Reused the verified report index.", flush=True)
+        return reuse
 
     with tempfile.TemporaryDirectory(prefix="cs2-demo-") as temp:
         temp_dir = Path(temp)
@@ -596,7 +672,7 @@ def run_pipeline(root: Path, steamid: str, *, limit: int = 1, url: str | None = 
     progress("reporting")
     from .report import generate_reports
     try:
-        snapshot = generate_reports(data, reports, steamid)
+        snapshot = generate_reports(data, reports, steamid, export_dashboard=False) if incremental else generate_reports(data, reports, steamid)
     except Exception:
         if checkpoint_publisher is not None:
             checkpoint_publisher.mark_reports_ready(False)
@@ -661,6 +737,7 @@ def main():
     ap.add_argument("--retry-now", action="store_true")
     ap.add_argument("--upgrade-analysis", action="store_true", help="Re-download old completed GC matches for the current analysis version; keep prior results if unavailable")
     ap.add_argument("--backfill-native-sources", action="store_true", help="Opt-in, bounded re-download of completed GC matches missing a verified local-render source; preserve existing analysis")
+    ap.add_argument("--incremental", action="store_true", help="Reuse a complete unchanged report and export once per batch")
     ap.add_argument("--publish-checkpoints", action="store_true", help="Publish each settled job to main from the trusted GitHub Actions worker")
     args = ap.parse_args()
     if not 1 <= args.limit <= 20:
@@ -683,7 +760,7 @@ def main():
                               upgrade_analysis=args.upgrade_analysis,
                               backfill_native_sources=args.backfill_native_sources,
                               download_timeout_seconds=args.download_timeout,
-                              checkpoint_publisher=publisher, live_progress=live)
+                              checkpoint_publisher=publisher, live_progress=live, incremental=args.incremental)
         print(json.dumps({"matches_analyzed": result["matches_analyzed"], "status_counts": result["status_counts"],
                           "run_outcome": result["run_outcome"], "deferred_this_run": result["deferred_this_run"]}))
         status = result["status_counts"]

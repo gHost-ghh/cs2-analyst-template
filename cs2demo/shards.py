@@ -29,20 +29,32 @@ def git_blob_sha(raw: bytes) -> str:
     return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
 
 
-def snapshot_identity(snapshot: dict) -> dict:
-    """Hash the canonical full export without allocating or writing that file.
+def snapshot_parts(snapshot: dict):
+    """Identical to canonical_bytes(snapshot), bounded by one match or root field."""
+    yield b"{"
+    for n, key in enumerate(sorted(snapshot)):
+        if n:
+            yield b","
+        yield canonical_bytes(key) + b":"
+        value = snapshot[key]
+        if key == "matches" and isinstance(value, list):
+            yield b"["
+            for i, match in enumerate(value):
+                if i:
+                    yield b","
+                yield canonical_bytes(match)
+            yield b"]"
+        else:
+            yield canonical_bytes(value)
+    yield b"}"
 
-    Preserve the historic Git-blob revision contract, including its trailing
-    newline. Only bounded encoder fragments cross this boundary even when the
-    complete history is larger than GitHub's per-file limit.
-    """
-    encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True,
-                               separators=(",", ":"), allow_nan=False)
-    size = sum(len(part.encode("utf-8")) for part in encoder.iterencode(snapshot)) + 1
+
+def snapshot_identity(snapshot: dict) -> dict:
+    """Preserve the exact historical Git blob identity, including the newline."""
+    size = sum(map(len, snapshot_parts(snapshot))) + 1
     git_digest = hashlib.sha1(b"blob " + str(size).encode("ascii") + b"\0")
     digest = hashlib.sha256()
-    for part in encoder.iterencode(snapshot):
-        raw = part.encode("utf-8")
+    for raw in snapshot_parts(snapshot):
         git_digest.update(raw)
         digest.update(raw)
     git_digest.update(b"\n")

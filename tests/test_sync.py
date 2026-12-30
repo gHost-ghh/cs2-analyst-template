@@ -9,6 +9,19 @@ CODE1 = "CSGO-CQNLr-6sp23-JwjmS-kQPwR-tm7SA"
 CODE2 = "CSGO-GADqf-jjyJ8-cSP2r-smZRo-TO2xK"
 
 class TestSync(unittest.TestCase):
+    def test_steam_recovers_from_brief_500_burst_without_retrying_credentials(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        error = lambda code: HTTPError(sync.STEAM_URL, code, "service", {}, None)
+        with patch.object(sync.time, "sleep") as sleep, patch.object(sync, "urlopen") as fetch:
+            fetch.side_effect = [error(500),error(500),error(500),BytesIO(b'{"result":{}}')]
+            self.assertEqual(sync.get_json(sync.STEAM_URL), {"result":{}})
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [2,3,10])
+            fetch.side_effect = [error(403)]
+            with self.assertRaisesRegex(RuntimeError,"HTTP 403"):
+                sync.get_json(sync.STEAM_URL)
+            self.assertEqual(fetch.call_count,5)
+
     def test_optional_leetify_keeps_cached_records_and_steam_discovery(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
