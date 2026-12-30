@@ -63,12 +63,18 @@ def get_json(url: str, query: dict[str, str] | None = None, leetify_key: str = "
     headers = {"Accept": "application/json", "User-Agent": "cs2-self-stats/1.0"}
     if leetify_key:
         headers["_leetify_key"] = leetify_key
-    for attempt in range(3):
+    for attempt in range(4 if url == STEAM_URL else 3):
         try:
             with urlopen(Request(full, headers=headers), timeout=25) as res:
                 return json.load(res)
         except HTTPError as e:
+            if url == STEAM_URL and e.code in {500, 502, 503, 504} and attempt == 2:
+                # Allow a short service recovery window before failing discovery.
+                e.close()
+                time.sleep(10)
+                continue
             if e.code in {429, 500, 502, 503, 504} and attempt < 2:
+                e.close()
                 time.sleep(2 ** attempt + 1)
                 continue
             raise RuntimeError(f"API HTTP {e.code}, path={url.split('?', 1)[0]}, no credentials logged") from None

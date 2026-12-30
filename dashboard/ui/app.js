@@ -61,7 +61,12 @@ function cachedMatchDetail(match){const key=detailKey(match?.detail_ref);if(!key
 function needsMatchDetail(id){const match=indexedMatch(id);return Boolean(match?.detail_ref&&!cachedMatchDetail(match));}
 function statisticsOverlay(match){const value=statisticsCache.get(detailKey(match.statistics_ref));if(!value)return match;let normalized=normalizedStatistics.get(value);if(!normalized){normalized=normalizeMatch(value);normalizedStatistics.set(value,normalized);}return {...normalized,detail_ref:match.detail_ref,statistics_ref:match.statistics_ref};}
 function matchOverlay(match){match=statisticsOverlay(match);const full=cachedMatchDetail(match);if(!full)return match;let normalized=normalizedDetailMatches.get(full);if(!normalized){normalized=normalizeMatch(full);normalizedDetailMatches.set(full,normalized);}return {...normalized,detail_ref:match.detail_ref,statistics_ref:match.statistics_ref};}
-function statisticsScopeMatches(){return (state.data?.matches||[]).filter(match=>state.view==='sources'||(state.map==='all'||match.map_name===state.map)&&(!state.since||match.match_time_verified===true&&dayKey(match.match_started_at)>=state.since)&&(match.rounds||[]).some(round=>state.side==='all'||round.side===state.side));}
+function statisticsScopeMatches(){
+  const cohort=(state.data?.matches||[]).filter(match=>state.view==='sources'||(state.map==='all'||match.map_name===state.map)&&(!state.since||match.match_time_verified===true&&dayKey(match.match_started_at)>=state.since)&&(match.rounds||[]).some(round=>state.side==='all'||round.side===state.side));
+  if(state.view==='mechanics'&&state.labScope==='match'&&cohort.length)
+    return [cohort.find(m=>m.match_id===state.selectedId)||cohort[0]];
+  return cohort;
+}
 function statisticsScopeKey(matches){return matches.filter(match=>match.statistics_ref).map(match=>detailKey(match.statistics_ref)).join('|');}
 function statisticsReady(matches=statisticsScopeMatches()){return matches.every(match=>!match.statistics_ref||statisticsCache.has(detailKey(match.statistics_ref)));}
 function cancelStatistics(){if(statisticsRequest){statisticsRequest.controller.abort();statisticsRequest=null;}}
@@ -92,7 +97,9 @@ function requestStatistics(matches=statisticsScopeMatches()){
   const snapshot=rawDashboardSnapshot,request={key,controller:new AbortController(),total:matches.filter(match=>match.statistics_ref).length,completed:0};statisticsRequest=request;
   const staged=new Map(),pending=matches.filter(match=>match.statistics_ref&&!statisticsCache.has(detailKey(match.statistics_ref)));let cursor=0;
   request.completed=request.total-pending.length;
-  const worker=async()=>{while(cursor<pending.length){if(request.controller.signal.aborted)throw new DOMException('Cancelled','AbortError');const match=pending[cursor++],value=await fetchStatisticsWithTimeout(match,request.controller.signal);if(request.controller.signal.aborted)throw new DOMException('Cancelled','AbortError');staged.set(detailKey(match.statistics_ref),value);request.completed++;if(statisticsRequest===request&&rawDashboardSnapshot===snapshot)render();}};
+  const worker=async()=>{while(cursor<pending.length){if(request.controller.signal.aborted)throw new DOMException('Cancelled','AbortError');const match=pending[cursor++],value=await fetchStatisticsWithTimeout(match,request.controller.signal);if(request.controller.signal.aborted)throw new DOMException('Cancelled','AbortError');staged.set(detailKey(match.statistics_ref),value);request.completed++;if(statisticsRequest===request&&rawDashboardSnapshot===snapshot){
+    const counter=$('[data-statistics-count]');if(counter)counter.textContent=String(request.completed);
+  }}};
   Promise.all(Array.from({length:Math.min(2,pending.length)},worker)).then(()=>{
     if(statisticsRequest!==request||request.controller.signal.aborted||rawDashboardSnapshot!==snapshot||statisticsScopeKey(statisticsScopeMatches())!==key)return;
     for(const [ref,value]of staged)statisticsCache.set(ref,value);
@@ -100,7 +107,7 @@ function requestStatistics(matches=statisticsScopeMatches()){
 }
 function statisticsState(matches=statisticsScopeMatches()){
   const error=statisticsError?.key===statisticsScopeKey(matches)?statisticsError.message:null,request=statisticsRequest;
-  return `<div class="match-detail-state card" role="status" aria-live="polite">${error?'':'<div class="spinner"></div>'}<strong>${error?esc(error):t('Loading match statistics','载入比赛统计')}</strong>${error?'<button type="button" class="button button-quiet" data-retry-statistics>'+t('Retry','重试读取')+'</button>':`<span>${request?.completed??0} / ${request?.total??matches.length} ${t('matches','场')}</span>`}</div>`;
+  return `<div class="match-detail-state card" role="status" aria-live="polite">${error?'':'<div class="spinner"></div>'}<strong>${error?esc(error):t('Loading match statistics','载入比赛统计')}</strong>${error?'<button type="button" class="button button-quiet" data-retry-statistics>'+t('Retry','重试读取')+'</button>':`<span><span data-statistics-count>${request?.completed??0}</span> / ${request?.total??matches.length} ${t('matches','场')}</span>`}</div>`;
 }
 function cancelMatchDetail(){if(matchDetailRequest){matchDetailRequest.controller.abort();clearTimeout(matchDetailRequest.timeout);matchDetailRequest=null;}}
 function cacheMatchDetail(ref,full){const key=detailKey(ref);matchDetailCache.delete(key);matchDetailCache.set(key,full);while(matchDetailCache.size>2)matchDetailCache.delete(matchDetailCache.keys().next().value);matchDetailErrors.delete(key);}
@@ -192,6 +199,8 @@ function scopedReplay(match,rounds){
   return {...match.replay,rounds:selected,coverage,scope:{side:state.side,round_numbers:[...numbers],capture_limits_scope:'original_demo'}};
 }
 function filteredMatches() {
+  if(state.view==='overview'&&rawDashboardSnapshot?._cs2_storage?.kind==='workspace')
+    return statisticsScopeMatches().map(match=>({...match,filteredRounds:filterRounds(match)}));
   return (state.data?.matches||[]).filter(match => (state.map==='all'||match.map_name===state.map) && (!state.since || match.match_time_verified===true && dayKey(match.match_started_at)>=state.since)).map(matchOverlay).map(match=>{const rounds=filterRounds(match);return {...match,filteredRounds:rounds,replay:scopedReplay(match,rounds),analysis:scopedAnalysis(match,rounds),summary:state.side==='all'?match.summary:{...aggregate(rounds),by_side:{[state.side]:aggregate(rounds)},by_weapon:pooledWeapons(rounds)}};}).filter(match=>match.filteredRounds.length);
 }
 function currentScope() { const matches=filteredMatches(); const rounds=matches.flatMap(match=>match.filteredRounds); return {matches,rounds,stats:aggregate(rounds)}; }
@@ -459,7 +468,7 @@ async function loadData() {
   fetchController=new AbortController();
   const timeout=setTimeout(()=>fetchController.abort(),30000);
   try {
-    const response=await fetch('/api/dashboard',{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:fetchController.signal});
+    const response=await fetch('/api/dashboard?view=workspace',{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:fetchController.signal});
     if(!response.ok) throw new Error(response.status===401||response.status===403?t('Sign in to your private workspace to view match data.','请先登录此私人空间，再读取你的比赛数据。'):response.status===503?t('The service is temporarily unavailable. Try again later.','服务暂时不可用，请稍后重试。'):t(`Could not load match data (HTTP ${response.status}). Try again later.`,`读取分析数据失败（${response.status}），请稍后重试。`));
     const payload=await response.json(),snapshot=payload.dashboard||payload.data||payload,data=normalizeData(snapshot);cancelMatchDetail();cancelStatistics();statisticsCache.clear();statisticsError=null;cancelReplayDecode();cancelAimDecode();stopPlayback();rawDashboardSnapshot=snapshot;state.data=data;matchDetailErrors.clear();const detailKeys=new Set(data.matches.map(match=>detailKey(match.detail_ref)));for(const key of matchDetailCache.keys())if(!detailKeys.has(key))matchDetailCache.delete(key);
     $('#loading').hidden=true;$('#fatal-error').hidden=true;$('#dashboard').hidden=false;
@@ -499,7 +508,7 @@ function render(){
   if(!state.data)return;
   coachSurfaceController?.destroy();coachSurfaceController=null;coachSurfaceHost?.remove();coachSurfaceHost=null;
   nativeController?.destroy();nativeController=null;nativeKey=null;
-  const statisticsMatches=statisticsScopeMatches(),requiresStatistics=['overview','mechanics','players','sources'].includes(state.view);
+  const statisticsMatches=statisticsScopeMatches(),requiresStatistics=['mechanics','players'].includes(state.view)||state.view==='sources'&&showSourceCoverage;
   if(state.view!=='players'&&playersController){playersController.destroy();playersController=null;}
   if(requiresStatistics)requestStatistics(statisticsMatches);else{cancelStatistics();const wanted=new Set(statisticsMatches.map(match=>detailKey(match.statistics_ref)));for(const key of statisticsCache.keys())if(!wanted.has(key))statisticsCache.delete(key);}
   $('#sidebar-matches').textContent=String(state.data.matches.length);const roundCount=state.data.matches.reduce((n,m)=>n+m.rounds.length,0);$('#sidebar-rounds').textContent=t(`${roundCount} ${roundCount===1?'round':'rounds'}`,`${roundCount} 回合`);
@@ -1257,10 +1266,13 @@ function showSyncProgress(view,{open=false}={}){
   }
 }
 
+let showSourceCoverage=false;
 function sourcesView(includeStatistics=true){
   const sync=state.data.sync||{},counts=sync.status_counts||{};
   const statusPanel=`<section class="sync-center" aria-label="同步运行状态"><span id="source-sync-announce" class="sr-only" role="status"></span><div id="source-sync-status">${syncRunContent(syncProgressView,sync)}</div></section>`;
   const queue=syncQueueCard(sync);
+  if(!showSourceCoverage&&!statisticsReady())return statusPanel+queue+
+    '<article class="card"><div class="card-header"><h2>数据覆盖与统计方法</h2><button class="button button-quiet" type="button" data-show-coverage>加载全部比赛的详细统计</button></div></article>';
   if(!includeStatistics)return statusPanel+queue+statisticsState(statisticsScopeMatches());
   const d={...state.data,matches:state.data.matches.map(statisticsOverlay)},selected=currentMatch()||d.matches[0],replayGames=d.matches.filter(match=>match.replay?.rounds?.length).length,mechanicsGames=d.matches.filter(match=>match.rounds.some(round=>round.analysis?.level3?.mechanics)).length;
   return `${statusPanel}<div class="data-health-strip"><span>网站快照 <strong>${esc(date(d.generated_at,true))}</strong></span><span>回放 <strong>${replayGames} / ${d.matches.length} 场</strong></span><span>枪法分析 <strong>${mechanicsGames} / ${d.matches.length} 场</strong></span></div><div class="metric-grid five">${[['complete','已解析','mint'],['pending','已排队','blue'],['retry','待重试','orange'],['unavailable','待录像','dim'],['blocked_auth','登录受阻','red']].map(([key,label,tone])=>metricTile(label,format(counts[key]),'','',null,tone)).join('')}</div>
@@ -1275,6 +1287,15 @@ function selectMatch(id,view='matches'){if(!filteredMatches().some(m=>m.match_id
 function selectRound(value){const match=currentMatch();if(!match?.filteredRounds.some(r=>r.round_number===value))return;stopPlayback();cancelReplayDecode();state.roundNumber=value;state.positionIndex=0;state.selectedKillId=null;state.selectedShotId=null;state.radarPlayer=null;state.selectedEffectId=null;state.crosshairIndex=0;render();}
 function resetFilters(){state.map='all';state.side='all';state.since='';$('#map-filter').value='all';$('#side-filter').value='all';$('#date-filter').value='';stopPlayback();ensureSelection();render();}
 async function reassembleSnapshot(snapshot,signal,onProgress=()=>{}){
+  if(snapshot?._cs2_storage?.kind==='workspace'){
+    const response=await fetch('/api/dashboard',{credentials:'same-origin',cache:'no-store',signal});
+    if(!response.ok)throw Error('读取完整索引失败');
+    const index=await response.json();
+    if(index?._cs2_storage?.kind!=='match_index'||index._cs2_storage.source_revision!==snapshot._cs2_storage.source_revision||
+        index.profile?.steamid64!==snapshot.profile?.steamid64||index.delivery?.content_sha256!==snapshot.delivery?.content_sha256)
+      throw Error('数据版本已变化，请刷新后重新导出');
+    snapshot=index;
+  }
   if(!snapshot||!Array.isArray(snapshot.matches))throw Error('暂无可导出的比赛数据');const matches=[];let count=0;
   for(const match of snapshot.matches){if(signal?.aborted)throw new DOMException('Cancelled','AbortError');const full=match.detail_ref?await fetchMatchDetail(match,signal):match;matches.push(full);onProgress(++count,snapshot.matches.length);}
   const full={...snapshot,matches};delete full._cs2_storage;delete full.delivery;return full;
@@ -1292,6 +1313,7 @@ async function exportData(kind){
 
 document.addEventListener('click',event=>{
   const agentSection=event.target.closest('[data-coach-section]');if(agentSection){runCoachSection(agentSection.dataset.coachSection);return;}
+  if(event.target.closest('[data-show-coverage]')){showSourceCoverage=true;render();return;}
   if(event.target.closest('[data-retry-statistics]')){statisticsError=null;render();return;}
   const retryMatch=event.target.closest('[data-retry-match]');if(retryMatch){matchDetailErrors.delete(detailKey(indexedMatch(retryMatch.dataset.retryMatch)?.detail_ref));render();return;}
   if(event.target.closest('[data-retry-aim]')){const clip=selectedAimWindow();if(clip?.trajectory_source)aimTrajectoryErrors.delete(clip.trajectory_source);updateAimFrame(clip);return;}

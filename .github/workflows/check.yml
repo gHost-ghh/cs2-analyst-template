@@ -1,6 +1,10 @@
 name: Validate independent CS2 template
 on:
   push:
+    branches: ['main']
+    paths-ignore:
+      - 'data/**'
+      - 'reports/**'
   pull_request:
   workflow_dispatch:
 permissions:
@@ -11,6 +15,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
+            !/reports/
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

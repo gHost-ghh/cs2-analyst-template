@@ -302,6 +302,13 @@ def download_demo(url: str, directory: Path, *, extra_hosts: tuple[str, ...] = (
             if attempt == 1:
                 # Retry the exact approved URL, including HTTP on the CN CDNs.
                 continue
+            # Give a stalled official transfer one delayed retry within the
+            # original deadline, without changing hosts or overriding Retry-After.
+            if (attempt == 2 and REPLAY_HOST.fullmatch(host) and not host.endswith(".valve.net")
+                    and all(item["result"] == "download_socket_timeout" for item in attempts)
+                    and deadline - now > 35):
+                time.sleep(3)
+                continue
             if (attempt == 2 and parts.scheme == "http" and host.endswith(".valve.net")
                     and all(item["result"] in _CONNECTION_ERRORS for item in attempts)):
                 candidate = parts._replace(scheme="https", netloc=host).geturl()

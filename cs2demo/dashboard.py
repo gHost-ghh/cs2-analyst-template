@@ -419,8 +419,11 @@ def generate_dashboard(data_dir: Path, reports_dir: Path, steamid: str, *, valid
         count = worker.get(key)
         if type(count) is int and 0 <= count <= 20:
             result["sync"][key] = count
-    canonical = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    result["source"]["snapshot_sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
+    from .shards import snapshot_parts
+    digest = hashlib.sha256()
+    for part in snapshot_parts(result):
+        digest.update(part)
+    result["source"]["snapshot_sha256"] = digest.hexdigest()
     from .transport import export_dashboard_transport
     export_dashboard_transport(reports_dir, snapshot=result)
     # Remove a legacy monolith only after every exact match file, the index and

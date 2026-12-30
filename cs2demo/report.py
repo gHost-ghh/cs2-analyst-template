@@ -454,7 +454,7 @@ def load_validated_matches(data_dir: Path, steamid: str) -> dict:
     }
 
 
-def generate_reports(data_dir: Path, reports_dir: Path, steamid: str) -> dict:
+def generate_reports(data_dir: Path, reports_dir: Path, steamid: str, *, export_dashboard=True) -> dict:
     """Write deterministic reports from the shared validated personal dataset."""
     data_dir, reports_dir = Path(data_dir), Path(reports_dir)
     steamid = str(steamid)
@@ -506,6 +506,7 @@ def generate_reports(data_dir: Path, reports_dir: Path, steamid: str) -> dict:
     _csv(reports_dir / "demo_rounds.csv", ROUND_FIELDS, round_rows)
     _write(reports_dir / "demo_snapshot.json", json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n")
     _write(reports_dir / "demo_latest.md", _render(snapshot, matches))
-    from .dashboard import generate_dashboard
-    generate_dashboard(data_dir, reports_dir, steamid, validated=validated, snapshot=snapshot)
+    if export_dashboard:
+        from .dashboard import generate_dashboard
+        generate_dashboard(data_dir, reports_dir, steamid, validated=validated, snapshot=snapshot)
     return snapshot

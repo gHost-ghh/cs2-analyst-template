@@ -77,6 +77,17 @@ class DownloadTests(unittest.TestCase):
             self.assertEqual(receipt['download_attempts'][0]['received_bytes'], 123)
             self.assertNotIn('private-path-value', str(receipt))
 
+    def test_repeated_official_socket_stalls_allow_one_delayed_same_origin_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('cs2demo.download._download_once') as fetch, patch('cs2demo.download.time.sleep') as pause:
+            url = 'http://replay401.csgo.com.cn/730/a.dem.bz2'
+            fetch.side_effect = [DownloadError('download_socket_timeout'), DownloadError('download_socket_timeout'),
+                                 (Path(tmp) / 'replay.dem', {'bytes': 12})]
+            _, receipt = download_demo(url, Path(tmp))
+            pause.assert_called_once_with(3)
+            self.assertEqual([call.args[0] for call in fetch.call_args_list], [url]*3)
+            self.assertEqual(len(receipt['download_attempts']), 3)
+            self.assertNotIn('retried_over_https', receipt)
+
     def test_tls_fallback_follows_two_connection_failures_and_only_for_valve_origin(self):
         with tempfile.TemporaryDirectory() as tmp, patch('cs2demo.download._download_once') as fetch:
             for host, expected in [('replay1.valve.net', ['http', 'http', 'https']),

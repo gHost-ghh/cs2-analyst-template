@@ -103,6 +103,25 @@ export function projectMatch(match,ref) {
   }
   result.detail_ref=clone(ref);return result;
 }
+// The workspace needs only round facts, identity and immutable references.
+// Leave legacy (unsharded) snapshots intact. The canonical API and MCP keep the
+// complete index, including the player directory and deferred-field metadata.
+export function workspaceIndex(snapshot) {
+  if (!isMatchIndex(snapshot) || !snapshot._cs2_storage.source_revision ||
+      !snapshot.matches.every(m => m.statistics_ref && m.detail_ref)) return snapshot;
+  const fields = ['round_number','side','won','kills','deaths','assists','damage','headshot_kills',
+    'kast','opening_kill','opening_death','survived','traded','evidence_id','start_tick','end_tick'];
+  const matches = snapshot.matches.map(m => ({
+    match_id:m.match_id, map_name:m.map_name, match_started_at:m.match_started_at,
+    match_time_verified:m.match_time_verified, parsed_at:m.parsed_at, analysis_version:m.analysis_version,
+    detail_ref:m.detail_ref, statistics_ref:m.statistics_ref,
+    rounds:m.rounds.map(r => Object.fromEntries(fields.map(k => [k,r[k]])))
+  }));
+  const {schema_version,generated_at,profile,source,coverage,sync,delivery} = snapshot;
+  return {schema_version,generated_at,profile,source,coverage,sync,delivery,matches,
+    _cs2_storage:{kind:'workspace',source_revision:snapshot._cs2_storage.source_revision}};
+}
+
 export function projectCoreMatch(statistics,ref) {
   const result=clone(statistics);
   if(!projectionOwn(result,'coverage') && statistics.analysis?.coverage && typeof statistics.analysis.coverage==='object')result.coverage=clone(statistics.analysis.coverage);

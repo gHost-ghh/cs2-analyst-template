@@ -1,4 +1,4 @@
-import {MAX_MATCH_BYTES, isMatchIndex, validMatchRef, validStatisticsRef, validMatchIndex, matchKey, statisticsKey, sha256Bytes, verifyMatchBytes, verifyStatisticsBytes, sameMatchRef} from './storage.mjs';
+import {workspaceIndex, MAX_MATCH_BYTES, isMatchIndex, validMatchRef, validStatisticsRef, validMatchIndex, matchKey, statisticsKey, sha256Bytes, verifyMatchBytes, verifyStatisticsBytes, sameMatchRef} from './storage.mjs';
 import {createCoachHandler, coachStatus} from './coach.mjs';
 import {createR2AgentStore,createMemoryAgentStore} from './agent-runtime.mjs';
 import {createSyncHandler} from './sync.mjs';
@@ -301,7 +301,7 @@ export function makeWorker({page,css,client,localeClient='',playersClient='',pla
           const saved=await readStored(env);
           const snapshot=saved?.value?.snapshot || initial;
           if(request.method==='HEAD')return new Response(null,{headers:{...headers,'content-type':'application/json; charset=utf-8'}});
-          return json({...snapshot,delivery:{kind:saved?'persisted':'bundled_snapshot',ingested_at:saved?.value?.ingested_at || null,source_revision:saved?.value?.source_revision || null,content_sha256:saved?.value?.content_sha256 || null}});
+          return json({...(url.searchParams.get('view')==='workspace'?workspaceIndex(snapshot):snapshot),delivery:{kind:saved?'persisted':'bundled_snapshot',ingested_at:saved?.value?.ingested_at || null,source_revision:saved?.value?.source_revision || null,content_sha256:saved?.value?.content_sha256 || null}});
         }
         if(url.pathname==='/api/statistics' && ['GET','HEAD'].includes(request.method)) {
           if(request.headers.get('origin') && request.headers.get('origin')!==url.origin)return json({error:'origin_rejected'},403);
